@@ -1,0 +1,33 @@
+# Game files — never committed
+*.pkg
+*.exe
+*.sav
+*.psd
+*.tfc
+*.upk
+*.bin
+*.elf
+*.oelf
+*.prx
+
+# Build outputs
+out/
+reloc-build/
+app-obj/
+tmp/
+__pycache__/
+*.part
+*.freeze-backup
+
+# Local inputs (supplied by the builder, see title/README.md)
+runtime/
+deps/
+.deps/
+build/
+
+# Editor / OS
+*.swp
+*~
+.DS_Store
+ehthumbs.db
+Thumbs.db

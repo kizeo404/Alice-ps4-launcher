@@ -1,0 +1,33 @@
+Alice for PS4: where the source is
+====================================
+
+Alice (package IV0000-ALIC00001_00-ALIC000010000000).
+
+This repository
+  launcher/src/prospero/   the prospero-win launcher sources as modified
+                           for Alice (LGPL-2.1-or-later additions; upstream
+                           parts keep their upstream terms)
+  launcher/src/orbis-src/  the PS4-side platform sources the title links
+  launcher/tools/orbis-scripts/
+                           the upstream orbis-win build scripts
+  title/                   how the title is built on the JkFlow 1.00
+                           runtime, and how the package is made
+  tools/patch-alice-freeze.py
+                           the two-byte EXE patcher for the checkpoint
+                           freeze (see README.md)
+
+The Wine PS4 runtime
+  Alice uses the Wine PS4 runtime of JkFlow 1.00 (LGPL-2.1-or-later).
+  Its source, with the changes, is published with JkFlow:
+    https://github.com/Salru13/JkFlow (wine/, title/, mesa/)
+
+The native DXVK client and renderer
+  JkFlow's build of DXVK 1.10.3 for the PS4 renderer path. DXVK is under
+  the zlib licence (LICENSES/DXVK-zlib.txt), which does not require the
+  source of changes to be published.
+
+Upstream projects
+  prospero-win (launcher base): https://github.com/mpereiraesaa/prospero-win
+  orbis-win (PS4 Wine port):    https://github.com/plastikman/orbis-win
+  Wine:  https://gitlab.winehq.org/wine/wine
+  DXVK:  https://github.com/doitsujin/dxvk

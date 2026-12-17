@@ -1,0 +1,31 @@
+Alice: Madness Returns for PS4
+
+Our own code
+------------
+The code in this repository (the Alice launcher in launcher/src/prospero/,
+the title build and packaging scripts in title/, the EXE freeze patcher in
+tools/) is Copyright (c) 2026 kizeo404 and contributors, and licensed under
+the GNU Lesser General Public License, version 2.1 or (at your option) any
+later version. See LICENSES/LGPL-2.1.txt.
+
+Third-party code in this repository
+-----------------------------------
+launcher/src/prospero/ is a modified copy of the prospero-win launcher
+(upstream: plastikman/orbis-win and mpereiraesaa/prospero-win). It keeps
+its upstream licence terms; see THIRD_PARTY.md and SOURCES.txt.
+
+Native DXVK
+-----------
+The native renderer (sce_module/dxvknative.prx) and its clients (the d3d9
+DLLs in the package) ship in the package only, from the JkFlow 1.00 runtime.
+Our changes to DXVK: Copyright (c) 2026 XxXJoker13XxX. Free to use, copy,
+change and redistribute, if every release names the author with the line
+"Native DXVK by XxXJoker13XxX". Full terms: LICENSES/JkFlow-Native-DXVK.txt.
+The DXVK base stays zlib/libpng (LICENSES/DXVK-zlib.txt).
+
+Not in this repository
+----------------------
+No game files and no Electronic Arts / Spicy Horse files. The player
+supplies their own legally obtained PC copy of Alice: Madness Returns.
+The freeze patcher (tools/patch-alice-freeze.py) only edits a copy of the
+player's own EXE; it contains no game code.
