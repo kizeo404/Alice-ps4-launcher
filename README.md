@@ -284,8 +284,8 @@ upstream orbis-win scripts do. Read `title/README.md` before running them.
 - [Ghidra](https://ghidra-sre.org) — the reverse-engineering workbench used
   to map the freeze chain.
 - [Spicy Horse](https://en.wikipedia.org/wiki/Spicy_Horse) /
-  [Electronic Arts](https://www.ea.com) — Alice: Madness Returns itself.
-  The player supplies their own copy; no game files are included.
+
+   The player supplies their own copy; no game files are included.
 
 Full details: [CREDITS.md](CREDITS.md).
 
