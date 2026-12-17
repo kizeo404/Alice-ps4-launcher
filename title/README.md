@@ -60,7 +60,12 @@ Notes:
   runtime are pinned there too — this bit us once (reh34): keep them in sync.
 - `sce_sys` inputs (`param.sfo`, `keystone`, icons) come from the JkFlow
   1.00 package at stage time; the skeleton in `pkg/sce_sys-skeleton/` is
-  documentation only.
+  documentation only. The icons themselves (`icon0.png` 512x512,
+  `pic0.png`/`pic1.png` 1920x1080) are binaries staged in
+  `pkg-stage/sce_sys/` — they are intentionally **not** committed to this
+  repository. `build_pkg.sh` fails fast if any of `param.sfo`, `keystone`,
+  `icon0.png`, `pic0.png` or `pic1.png` is missing from the stage, so
+  supply them from your JkFlow 1.00 tree before packaging.
 - One variable per test build: change one thing, rebuild, keep the previous
   PKG as rollback.
 - The EXE freeze patch is **not** part of the package build:
