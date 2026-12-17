@@ -30,12 +30,6 @@ Alice stands on the work of many people. This page names everyone whose work Ali
 | OpenOrbis team | The open PS4 SDK headers/tooling ethos behind the orbis-win toolchain | (see THIRD_PARTY.md) |
 | REA / Ghidra contributors | The reverse-engineering work that mapped `FUN_00c79030` and the freeze chain | https://ghidra-sre.org |
 
-## The game (not shipped)
-
-| Who | What |
-|---|---|
-| Spicy Horse | Alice: Madness Returns (2011) — the game itself. The player supplies their own copy; no EA or Spicy Horse files are in this repository. |
-| Electronic Arts | Publisher of Alice: Madness Returns. |
 
 ## Special thanks
 
