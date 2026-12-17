@@ -151,6 +151,22 @@ launcher then shows the game's profile screen, captures TRIANGLE to open
 the system keyboard (two-finger touchpad click also works, any time), and
 types the accepted name into the game.
 
+### How to create your profile name
+
+1. On the "Crear perfil nuevo" screen ("ESCRIBE TU NOMBRE"), press
+   **TRIANGLE** once. The PS4 system keyboard opens over the game.
+2. Type your profile name with **O (circle)** — each press writes/confirms
+   the current letter or key on the on-screen keyboard.
+3. Press **X (cross)** to leave/close the keyboard when you are done.
+4. Back on the game screen, the typed name stays in the field; choose
+   **CREAR** to save the profile.
+
+Notes: TRIANGLE is captured by the launcher **only** on this screen (while
+no profile exists) — everywhere else it is the game's button, untouched.
+A two-finger touchpad click also opens the system keyboard at any time.
+To rename later, delete the profile files under the CheckPoint folder
+above and create a new one the same way (back them up first).
+
 ## FAQ
 
 ### Where does my game go?

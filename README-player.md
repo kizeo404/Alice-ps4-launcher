@@ -36,8 +36,12 @@ Play your own PC copy of **Alice: Madness Returns** on a PS4 with GoldHEN.
 ## Controls and creating a profile
 
 - First start with no saved profile shows the game's "Create new profile"
-  screen. Press **TRIANGLE** there to open the system keyboard and type
-  your name (a two-finger touchpad click also opens it, any time).
+  screen ("ESCRIBE TU NOMBRE"). To write your name:
+  1. Press **TRIANGLE** once — the PS4 system keyboard opens over the game.
+  2. Type with **O (circle)**: each press writes/confirms the letter.
+  3. Press **X (cross)** to leave the keyboard.
+  4. Choose **CREAR** on the game screen to save the profile.
+  (A two-finger touchpad click also opens the keyboard, any time.)
 - Outside that screen TRIANGLE is the game's button, untouched.
 
 ## Your data
