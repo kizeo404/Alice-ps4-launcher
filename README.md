@@ -260,8 +260,34 @@ upstream orbis-win scripts do. Read `title/README.md` before running them.
 
 ## Credits
 
-See [CREDITS.md](CREDITS.md) — every project this launcher stands on, and
-the freeze fix, are named there.
+- [kizeo404](https://github.com/kizeo404) — Alice launcher for PS4: title
+  integration, `alice-native` seed, UE3 performance tweaks, checkpoint-freeze
+  EXE patch and packaging.
+- [XxXJoker13XxX](https://github.com/Salru13) — [JkFlow](https://github.com/Salru13/JkFlow):
+  the Wine PS4 runtime and native DXVK renderer; also
+  [JkPro](https://github.com/Salru13/JkPro) and
+  [Jk4Speed](https://github.com/Salru13/Jk4Speed), whose repository format
+  this one follows.
+- [plastikman](https://github.com/plastikman) —
+  [orbis-win](https://github.com/plastikman/orbis-win): the PS4 Wine port and
+  title build scripts.
+- [mpereiraesaa](https://github.com/mpereiraesaa) —
+  [prospero-win](https://github.com/mpereiraesaa/prospero-win): the original
+  Wine console port the launcher sources derive from.
+- [The Wine project](https://www.winehq.org) — Wine.
+- [DXVK](https://github.com/doitsujin/dxvk) — Philip Rebohle, Joshua Ashton
+  and contributors.
+- [Mesa](https://mesa3d.org) — Mesa / RADV.
+- [Pharaoh2k](https://github.com/Pharaoh2k/ps4debug) — ps4debug-NG, which
+  captured the freeze live and isolated it to the D3D9 query poll.
+- [GoldHEN](https://github.com/GoldHEN/GoldHEN) — the PS4 homebrew enabler.
+- [Ghidra](https://ghidra-sre.org) — the reverse-engineering workbench used
+  to map the freeze chain.
+- [Spicy Horse](https://en.wikipedia.org/wiki/Spicy_Horse) /
+  [Electronic Arts](https://www.ea.com) — Alice: Madness Returns itself.
+  The player supplies their own copy; no game files are included.
+
+Full details: [CREDITS.md](CREDITS.md).
 
 ## Disclaimer
 
