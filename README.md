@@ -283,7 +283,6 @@ upstream orbis-win scripts do. Read `title/README.md` before running them.
 - [GoldHEN](https://github.com/GoldHEN/GoldHEN) — the PS4 homebrew enabler.
 - [Ghidra](https://ghidra-sre.org) — the reverse-engineering workbench used
   to map the freeze chain.
-- [Spicy Horse](https://en.wikipedia.org/wiki/Spicy_Horse) /
 
    The player supplies their own copy; no game files are included.
 
