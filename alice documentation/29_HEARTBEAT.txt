@@ -1,0 +1,111 @@
+HEARTBEAT DEL JUEGO PARA REGISTRAR EL CONGELAMIENTO — 08/12/2026
+================================================================
+
+MOTIVO
+------
+El title sigue presentando a 59 fps cuando el juego se cuelga, asi que
+deep.log no tenia ninguna linea que dijera "se congelo". Todos los loggers
+estaban encima del juego (title, Wine, DXVK) y el juego dejaba de llamarlos.
+
+CAMBIO EN wine64_main.c
+-----------------------
+La linea "PW_WINE64 alive" de cada segundo lleva ahora cuatro campos nuevos:
+
+    cpu_d        delta de CPU del proceso en el ultimo segundo (ms/s)
+    d3d9         tamano en bytes de AliceMadnessReturns_d3d9.log
+    d3d9_age     segundos desde que ese archivo cambio de tamano
+    stall        1 cuando cpu_d < 1900 durante 5 segundos seguidos
+
+Ademas se escriben lineas dedicadas:
+
+    PW_GAME_STALL begin tick=... cpu_d=... d3d9=... d3d9_age=...
+    PW_GAME_STALL ongoing ...   (cada 10 s mientras siga)
+    PW_GAME_STALL end tick=... cpu_d=...
+
+El umbral 1900 esta entre el consumo sano medido (2500-3500 ms/s) y el del
+congelamiento observado en las sesiones anteriores (1500-1800 ms/s). Puede
+marcar falsos positivos durante cargas; por eso se registra, no se actua.
+
+NO se toco nada mas: mismo exe (8fcf298...), mismos saves, mismo ini,
+mismos loggers (GT_WAIT, JOB_TRACE, HANG_WATCH, CS_PC) y mismo jkpro d3d9.
+
+PRX sha256 5c324ba2395ee5a6adb8f2cd40c1288113f67792991ff269cf84998f49369f58
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-heartbeat.pkg
+Quedan dinputnb, heartbeat, stockstream.
+
+QUE HACER
+---------
+1. Instalar heartbeat.pkg.
+2. Jugar en 1080p en la misma zona, minimo 10 min, hasta que se congele.
+3. Esperar 15 s con la pantalla congelada y salir al launcher.
+4. Bajar /data/prospero-win/logs/deep.log a logs/console/freeze-heartbeat/.
+5. Buscar PW_GAME_STALL y comparear cpu_d/d3d9_age antes y despues.
+
+LECTURA ESPERADA
+----------------
+Sano:       cpu_d=2500..3500 stall=0
+Freeze:     cpu_d cae a 1500..1800, stall=1 tras 5 s, d3d9_age crece
+Si no aparece STALL pero el juego se congelo, la caida de CPU no es la
+senal en esta sesion y habra que mirar d3d9_age y mmap/mprotect.
+
+PRUEBA SOLO-LECTURA DE CHECKPOINT (08/12/2026)
+----------------------------------------------
+Grabado por el heartbeat:
+    t=513.75  cpu_d=3139  stall=0
+    t=514.77  cpu_d=1320  (caida en 1 s)
+    t=515.80  mmap=115592 y deja de crecer
+    t=518.86  PW_GAME_STALL begin
+    fin de sesion 04:13:54 UTC
+Alice3 escribio su checkpoint a las 04:12:32 (t≈495), 19 s antes del paron.
+
+Se respaldaron todos los saves en logs/console/saves-before-readonly/ y se
+pusieron Alice1/2/3 en solo lectura (archivos 444, carpetas 555) por FTP
+SITE CHMOD. El juego NO podra guardar en esta prueba.
+
+Reversion: python3 scripts/restore-checkpoint-perms.py
+(con --restore-saves vuelve a subir los saves del backup)
+
+Si no se congela, la escritura del checkpoint es la causa; entonces hay que
+redirigir la carpeta de guardado a otra ruta que no se cuelgue. Si se
+congela igual, el guardado es solo el marcador del cambio de nivel.
+
+HALLAZGO CLAVE: EL PARON NO ES DEFINITIVO (08/12/2026)
+-------------------------------------------------------
+Sesion freeze-recovered (epoch 1796703517 = 04:18:37 UTC). El usuario espero
+sin salir y aviso cuando avanzo:
+    t=271       cpu_d cae de 3157 a 1351
+    t=276.8     PW_GAME_STALL begin
+    t=274.8..443.3   mmap congelado en 63560, mprotect en 4408
+    t=448.465   cpu_d=3054, mmap=63764, audible salta 24383 -> 24518
+    t=571       cpu_d=3102, sano hasta el final
+Duracion del paron: ~177 s (t=271 a t=448), casi exactamente 3 minutos.
+No hubo crash: ninguna linea c000007b ni excepcion. El title presento a 59
+fps todo el tiempo.
+
+Esto corrige la lectura anterior: en las sesiones previas saliamos al minuto,
+asi que un paron de ~3 minutos parecia un bloqueo permanente. No lo es.
+
+Tampoco se escribio ningun save en esta sesion (MDTM sin cambios) con los
+permisos ya restaurados, asi que el autoguardado no explica el paron por si
+solo. La correlacion save->reset queda debilitada.
+
+PENDIENTE: identificar la espera de ~180 s. No aparece una constante de 180
+en los patches de JkFlow. Siguiente instrumento: subir canales de debug de
+Wine (sync/thread) en el perfil para ver en que espera esta el hilo del
+juego durante el paron.
+
+PKG syncdebug (08/12/2026)
+--------------------------
+Para ver en que espera esta el hilo del juego durante los ~180 s:
+    winedebug = err+all  ->  err+all,+sync,+thread
+PRX sha256 559af05596154765f86c67ba5f4500d8c4678c8ae0cdf9abf4a8f5d27c904797
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-syncdebug.pkg
+Quedan dinputnb, heartbeat, syncdebug.
+Aprovechado para corregir la ruta del heartbeat: ahora hace stat de
+/data/prospero-win/logs/AliceMadnessReturns_d3d9.log (antes miraba la copia
+del dir del juego, que siempre daba 0).
+
+El log sera mucho mas grande por +sync. Instruccion: instalar, jugar, cuando
+se congele ESPERAR los ~3 min a que se recupere, entonces salir y bajar
+deep.log. Buscar lineas de Wine sync/thread entre el cpu_d caido y la
+recuperacion (t≈271 a t≈448 en la sesion anterior).

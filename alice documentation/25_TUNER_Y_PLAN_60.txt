@@ -1,0 +1,105 @@
+INVESTIGACION: GUIA DE RENDIMIENTO, AMRTUNER Y PLAN A 60 — 07/12/2026
+=====================================================================
+
+FUENTES
+-------
+- ~/Descargas/guia_rendimiento_alice_ps4.txt (264 lineas, analisis
+  propio separando techo de CPU, cortes de zona y ritmo de presentacion).
+- https://www.nexusmods.com/alicemadnessreturns/mods/52 (Alice: Madness
+  Returns Tuner, arumizz, version 0.0.0.1).
+- ~/Descargas/AmrTunerMini.exe (SHA256
+  af5d6625b9713389c0641b7161c607dfb150054f271bdfdac146c68f745bb947).
+- Steam guide 2565904373 y ProtonDB app 19680.
+
+QUE HACE AmrTunerMini (evidencia REA/Ghidra + strings)
+-------------------------------------------------------
+Es un ejecutable .NET 6 x64 (single-file, apphost.pdb), 586 funciones y 506
+strings. Toca directamente AliceEngine.ini y AliceInput.ini con las claves:
+    ALICE_ENGINE_INI, ALICE_INPUT_INI, ALICE_ENGINE_INI, BASE_ENGINE_INI,
+    amrTunerIni / AMR_TUNER_INI / AMR_TUNER_SECTION,
+    cboMinFps / cboMaxFps, cboPoolSize, AmrTunerResolution.
+Su interfaz ofrece Min FPS, Max FPS, PoolSize, resolucion y DLC; el boton
+Apply escribe los ini. No es un parche del exe ni inyecta codigo: es un
+editor de configuracion.
+
+Recomendaciones publicadas del Tuner (pagina Nexus):
+    Min FPS = 60, Max FPS = 60
+    Variable frame rate = DESACTIVADO (bSmoothFrameRate=FALSE)
+    PoolSize = 1120 (default del juego 140)
+    Resolucion = la mas alta
+
+Estado que habia en la consola antes de este cambio:
+    PoolSize=140, MinSmoothedFrameRate=22, bSmoothFrameRate=FALSE,
+    MaxSmoothedFrameRate=60, UseVsync=True, MaxMultisamples=1, PhysXLevel=0.
+
+CAMBIO APLICADO AHORA (config, sin pkg, reversible)
+---------------------------------------------------
+En alice-settings/Config/AliceEngine.ini y en la copia del prefijo:
+    PoolSize 140 -> 1120
+    MinSmoothedFrameRate 22 -> 60 (las dos occurrencias, con y sin decimales)
+No se toco MaxSmoothedFrameRate (60), bSmoothFrameRate (FALSE), UseVsync
+(True) ni MaxMultisamples (1).
+
+Nota: `alice_force_ue3_tweaks` del pkg habia escrito PoolSize=512 antes, pero
+ese cambio se revirtió con el profile manager; la configuracion real estaba
+en 140. El launcher solo fuerza video/msaa/movies en cada arranque, no
+PoolSize ni Min FPS, asi que este cambio de ini persiste.
+
+CONCLUSION METODOLOGICA DE LA GUIA
+----------------------------------
+La guia insiste en que 36-40 fps pueden ser 60 y 30 alternando por vsync, y
+que antes de seguir hay que medir frametimes con un recorrido fijo, una sola
+referencia (HUD de DXVK) y logs bajados sin salir del juego. Tambien separa
+tres problemas distintos: techo de CPU, cortes al entrar en zona y ritmo de
+presentacion. Mezclarlos ha hecho que los A/B parezcan contradictorios.
+
+PLAN DE PRUEBAS (una variable por sesion)
+-----------------------------------------
+1. PoolSize=1120 + Min=Max=60 (YA APLICADO). Probar 2 min en la misma zona.
+2. numBackBuffers=3 en dxvk.conf para descartar cuantizacion de vsync.
+3. Quitar DXVK_PS4_NATIVE_SERVER_CPU=38 (paquete nuevo).
+4. numCompilerThreads=4 (o 2) frente a 6.
+5. PW_SYNC_SPIN_US=50 frente a 200, midiendo EN JUEGO.
+6. Sesion sin logging (DXVK_LOG_LEVEL=none, SDL_LOGGING off, winedebug=-all)
+   SOLO si se puede conservar una medida alternativa; el usuario quiere
+   mantener los logs, asi que no se hara sin su OK.
+7. MadnessPatch: FixHighFPSPhysX y FixHighFPSClothPhysics desactivados de uno
+   en uno; comparar 4.0.7 contra 4.0.5 parcheada.
+8. Bajar sombras/reflejos/efectos desde el menu para medir coste de draw calls.
+9. d3d9.allowDirectBufferMapping y deviceLocalConstantBuffers.
+
+EXPECTATIVA REALISTA
+--------------------
+Con 3+ nucleos de CPU ocupados por el driver y un traductor x86 de 32 bits,
+el techo en zonas pesadas puede estar en 40-50 y el 60 solo ser alcanzable en
+zonas ligeras. Plan B legitimo: 30 fijo bien ritmado (presentInterval=2) en
+lugar de 36-50 oscilante.
+
+RESPUESTA A aa.txt (comunicacion)
+---------------------------------
+1. Dos cambios a la vez: correcto. Se revertio MinSmoothedFrameRate a 22 en
+   las dos copias (alice-settings y prefijo) y en la copia del escritorio.
+   Con bSmoothFrameRate=FALSE UE3 ignora Min/Max, asi que el unico cambio
+   activo de esta prueba es PoolSize=1120. No se atribuira nada al 60.
+
+2. CRLF: verificado antes de tocar nada. AliceEngine.ini tenia 982 CRLF y
+   982 LF en ambas copias; despues del cambio sigue 982/982. Sin BOM.
+
+3. PoolSize=1120 con maxAvailableMemory=512: aceptado como hipotesis. No se
+   cambio maxAvailableMemory para no añadir una segunda variable. En la
+   sesion de prueba vigilar dmem_failures (debe seguir en 0) y
+   flexible_free (~241 MB antes). Si aparecen cortes nuevos, el siguiente
+   paso sera PoolSize=768 o 512, no tocar otros parametros.
+
+4. PoolSize no sube el techo: de acuerdo. Ataca pop-in y microcortes de
+   streaming. Si el contador sigue en 36-40 estables, se tratara como un
+   problema distinto (CPU o ritmo), no como fracaso del ajuste.
+
+Sobre el plan: se acepta Anadir el paso 0 (linea base de 2 min en recorrido
+fijo antes de numBackBuffers=3), la prueba JIT contra shaders con cache
+caliente, y la comparacion d3d9.dll original 08cab072 contra el parcheado
+42883be3 manteniendo el par cliente/servidor. Mantener los logs: no se
+quitaran; si hace falta se medira el crecimiento por minuto.
+
+NO se ha tocado la consola mas alla de los dos ini. Los pkgs siguen siendo
+clean, profiles y toggles.

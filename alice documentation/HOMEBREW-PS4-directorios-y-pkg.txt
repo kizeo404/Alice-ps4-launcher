@@ -1,0 +1,279 @@
+GUÍA COMPLETA DE HOMEBREW PARA PS4 EN ESTA MÁQUINA
+Directorios, toolchains y elaboración de PKG (fake-signed) para GoldHEN
+Fecha: 13/12/2026. Pensado para otra IA: no incluye nada del proyecto Alice;
+todo lo de abajo es material genérico y reutilizable para cualquier app nueva.
+
+================================================================================
+0. RESUMEN DE RUTAS CLAVE (copiar/pegar)
+================================================================================
+HDD de trabajo (1 TB, ~683 GB libres):   ~
+  OJO: esa ruta tiene espacios. Para rutas de build se recomienda SIEMPRE una
+  ruta SIN espacios: crear el proyecto en ~/homebrew/<app>
+  (carpeta "homebrew" en la raíz del disco, nombre sin espacios) o en
+  ~/<app> (SSD, ~150 GB libres), o hacer un symlink sin espacios
+  tipo ~/alice-hdd -> "~/alice" (ya existe ese patrón).
+  El clang de orbis-win (prospero-clang) pasa las flags en un solo string sin
+  entrecomillar: con espacios en la ruta, la compilación se rompe.
+
+OpenOrbis (toolchain simple para apps homebrew de un solo eboot):
+  OO_ROOT = ~/alice/repos/upstream/OpenOrbis-PS4-Toolchain
+  OJO: su carpeta bin/linux está VACÍA en esta máquina (solo .gitkeep).
+  Las herramientas binarias reales están en orbis-sdk-v1 (ver abajo).
+
+PkgTool.Core y herramientas de empaquetado (LAS QUE FUNCIONAN aquí):
+  BIN = ~/alice/repos/upstream/orbis-win/sdk/orbis-sdk-v1/sdk/bin/linux
+  Ahí dentro: PkgTool.Core (78 MB, .NET), create-fself, create-gp4, readoelf.
+  PkgTool.Core necesita las libs OpenSSL 1.1:
+    export LD_LIBRARY_PATH="~/alice/runtime/openssl11/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+  (libssl.so.1.1 y libcrypto.so.1.1 están en esa carpeta runtime/openssl11/lib)
+
+Clang del sistema para compilar (no está en el PATH como "clang"):
+  /usr/lib/llvm-18/bin/clang, clang++, ld.lld, llvm-ar, etc.
+  Añadir al PATH: export PATH="/usr/lib/llvm-18/bin:$PATH"
+
+orbis-win (kit avanzado, títulos partidos eboot+PRX, Wine): 
+  ~/alice/repos/upstream/orbis-win
+  Su sdk/orbis-sdk-v1 es el de arriba. Sus scripts están en
+  orbis-win/scripts/ (build-app-ps4.sh, build-relocatable-wine-ps4.sh,
+  prx-ps4.sh, deploy.sh, ftp-put.py, ftp-put-tree.py...).
+  Para una app homebrew normal NO hace falta: empezar con OpenOrbis (sección 2).
+
+ps4-kit (CMake + Mesa/Vulkan, ruta avanzada):
+  ~/alice/repos/ps4-kit
+  toolchain/env.sh, toolchain/bin/ps4-cc y ps4-c++ (wrappers),
+  toolchain/ps4-kit-toolchain.cmake, samples/kit-test (ejemplo completo),
+  scripts/make-pkg.sh (empaqueta un stage ya montado).
+  OJO estado en esta máquina: sus valores por defecto NO existen aquí
+  (OPENORBIS=/opt/pacbrew/ps4/openorbis y PSB=~/ps4kit-build no existen).
+  Para usarlo hay que exportar OPENORBIS=<OO_ROOT de arriba> y preparar el
+  sysroot (toolchain/prepare-sysroot.sh). Es la ruta más pesada: solo si la
+  app necesita Vulkan/Mesa. Para empezar, OpenOrbis a secas.
+
+GUI alternativa para PKGs: PkgToolBox
+  ~/LINUX APPS SECUNDARIAS/PkgToolBox/usr/bin/PkgToolBox
+  (lanzador: ~/run-pkgtoolbox.sh). Útil para inspeccionar PKGs.
+
+================================================================================
+1. VERIFICACIÓN RÁPIDA DEL ENTORNO (5 segundos)
+================================================================================
+  BIN="~/alice/repos/upstream/orbis-win/sdk/orbis-sdk-v1/sdk/bin/linux"
+  export LD_LIBRARY_PATH="~/alice/runtime/openssl11/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+  export PATH="/usr/lib/llvm-18/bin:$PATH"
+  ls -l "$BIN/PkgTool.Core" "$BIN/create-fself" "$BIN/create-gp4"
+  clang --version | head -1
+  "$BIN/PkgTool.Core" --help    # si imprime puts sin error de ssl, OK
+
+================================================================================
+2. RUTA SIMPLE RECOMENDADA: app OpenOrbis de un solo eboot
+================================================================================
+Plantilla ideal: copiar un sample y adaptarlo.
+  Origen de samples:
+    ~/alice/repos/upstream/OpenOrbis-PS4-Toolchain/samples/
+  Hay: hello_world (mínimo), graphics, input, audio-wav, font, network_http,
+  networking, threading, exceptions, dialogs, keyboard, trophies, SDL2,
+  piglet, library_example, using_library, pngdec, system.
+  Estructura de un sample (hello_world):
+    Makefile                  <- todo el build va aquí (ver abajo)
+    hello_world/*.c|*.cpp     <- tu código
+    assets/...                <- ficheros que irán al PKG (montan en app0:/)
+    sce_sys/icon0.png         <- icono (512x512)
+    sce_sys/about/            <- right.sprx va aquí (ver sección 4)
+    sce_module/               <- .prx opcionales (stubs de librerías)
+    _common/ (en samples/)    <- código común de los samples (no tocar)
+
+Dónde crear el proyecto nuevo:
+  mkdir -p "~/homebrew"
+  cp -r <OO_ROOT>/samples/hello_world "~/homebrew/<miapp>"
+  (renombrar la carpeta del código interior <miapp>/ si hace falta: el
+  Makefile usa `PROJDIR := $(shell basename $(CURDIR))` y compila
+  $(PROJDIR)/*.c, así que la carpeta del proyecto define el nombre del .elf)
+
+El Makefile de los samples ya hace TODO. Variables a tocar arriba del todo:
+  TITLE       := Nombre visible en el menú PS4
+  VERSION     := 01.00
+  TITLE_ID    := ABCD12345     (4 letras + 5 dígitos, ver sección 3)
+  CONTENT_ID  := IV0000-ABCD12345_00-<ETIQUETA16>
+  LIBS        := -lc -lkernel -lc++    (añadir -lScePad, -lSceAudioOut... según uso;
+                                       los .a stub están en <OO_ROOT>/lib)
+  ASSETS      := $(wildcard assets/**/*)
+  LIBMODULES  := $(wildcard sce_module/*)
+
+Qué hace el make (todo automático):
+  a) compila con clang --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables
+     -isysroot <OO_ROOT> -isystem <OO_ROOT>/include (-isystem .../include/c++/v1
+     para C++), enlaza con ld.lld -pie --script <OO_ROOT>/link.x + crt1.o.
+  b) create-fself --eboot "eboot.bin" --paid 0x3800000000000011
+     convierte el .elf en eboot.bin (fake-signed, paid de homebrew).
+  c) genera sce_sys/param.sfo con PkgTool.Core sfo_new + sfo_setentry:
+       APP_TYPE=1 (Integer), APP_VER=<VERSION>, ATTRIBUTE=0,
+       CATEGORY="gd", CONTENT_ID=<CONTENT_ID>, DOWNLOAD_DATA_SIZE=0,
+       SYSTEM_VER=0, TITLE=<TITLE>, TITLE_ID=<TITLE_ID>, VERSION=<VERSION>
+  d) create-gp4 -out pkg.gp4 --content-id=<CONTENT_ID> --files <eboot + sce_sys + sce_module + assets>
+  e) PkgTool.Core pkg_build pkg.gp4 .   -> deja <CONTENT_ID>.pkg en el cwd.
+
+PROBLEMA conocido en ESTA máquina y su arreglo: el Makefile busca las
+herramientas en <OO_ROOT>/bin/linux/ y esa carpeta está vacía. Arreglos:
+  Opción A (recomendada): variable de entorno/toolchain apuntando a BIN:
+    crear enlaces dentro de <OO_ROOT>/bin/linux/ hacia los de orbis-sdk-v1
+    (ln -s "$BIN/PkgTool.Core" "$BIN/create-fself" ... ) — ojo, eso modifica
+    el repo; vale si se documenta.
+  Opción B: editar el Makefile del proyecto nuevo y sustituir
+    $(TOOLCHAIN)/bin/$(CDIR)/ por la ruta absoluta de BIN.
+  Opción C: definir CDIR o TOOLCHAIN_BIN según el Makefile que se copie.
+  En cualquier caso, compilar con: export PATH="/usr/lib/llvm-18/bin:$PATH"
+Comando de build completo de una app nueva:
+  cd "~/homebrew/<miapp>"
+  make clean && make -j$(nproc)        # produce <CONTENT_ID>.pkg
+
+================================================================================
+3. IDENTIDAD DEL PAQUETE (TITLE_ID / CONTENT_ID) — reglas exactas
+================================================================================
+  TITLE_ID:   exactamente 4 letras mayúsculas + 5 dígitos. Ej: BREW00083.
+              Otro formato => la consola rechaza el PKG (CE-32957-6
+              INVALID_CONTENTID) y make-pkg.sh de ps4-kit lo valida igual.
+  CONTENT_ID: IV0000-<TITLE_ID>_00-<sufijo de 16 caracteres>
+              Ej.: IV0000-BREW00083_00-HELLOWORLD000000
+  El CONTENT_ID del GP4, el de param.sfo y el nombre del .pkg deben coincidir.
+  Paquete fake-signed: passcode="00000000000000000000000000000000",
+  storage_type="digital50", app_type="full", 1 chunk, 1 scenario (así lo
+  escriben las plantillas; no tocar salvo que se sepa lo que se hace).
+
+================================================================================
+4. ESTRUCTURA DEL STAGE / CONTENIDO DEL PKG
+================================================================================
+  eboot.bin                      <- OBLIGATORIO (raíz del PKG)
+  sce_sys/param.sfo              <- obligatorio (generado en el apartado 2c)
+  sce_sys/icon0.png              <- obligatorio (512x512)
+  sce_sys/pic0.png, pic1.png     <- opcionales (fondos del menú)
+  sce_sys/keystone               <- incluir si el flujo lo pide: copiar uno
+                                    existente de cualquier sce_sys ya hecho,
+                                    p.ej. el de
+                                    ~/alice/runtime/JkFlow-1.00-gp4/sce_sys/keystone
+  sce_sys/about/right.sprx       <- licencia fake recomendada; la plantilla
+                                    está en samples/piglet/sce_sys/about/right.sprx
+                                    (ps4-kit make-pkg.sh lo copia solo salvo NO_RIGHT_SPRX=1)
+  sce_module/*.prx               <- módulos/stubs opcionales (los que pida tu
+                                    enlace; los de los samples piglet sirven de base)
+  <assets en raíz>               <- todo lo que empaquetes fuera de sce_sys/
+                                    queda montado en app0:/ al ejecutar
+  En consola: el título instalado vive en /data/app/<TITLE_ID>/ y el paquete
+  descargado se queda en /data/pkg/. La app corre con el sandbox montado en
+  app0: (solo lectura: ahí están tus assets); los datos escribibles van por
+  las rutas de usuario del SDK (sceAppInstUtil / rutas de la propia app
+  según el sample que uses: mira samples/system y samples/input).
+
+================================================================================
+5. GP4 + PKGTOOL A MANO (sin Makefile de sample)
+================================================================================
+Vía 1 — create-gp4 (rápida, la de los samples):
+  "$BIN/create-gp4" -out pkg.gp4 --content-id=IV0000-ABCD12345_00-<ETIQUETA> \
+      --files eboot.bin sce_sys/param.sfo sce_sys/icon0.png tus_assets...
+  "$BIN/PkgTool.Core" pkg_build pkg.gp4 <dir-salida>
+  "$BIN/PkgTool.Core" pkg_validate <pkg-generado>
+
+Vía 2 — script genérico make_gp4.py (determinista, formato bench):
+  ~/alice/scripts/make_gp4.py
+  Uso: python3 -I make_gp4.py OUT.gp4 <CONTENT_ID> <FILES.tsv>
+  FILES.tsv: una línea por fichero "<ruta-en-paquete>\t<ruta-absoluta-en-disco>"
+  Genera: 1 chunk, digital50, passcode ceros, volumen app full y el árbol
+  <rootdir> de directorios vacío. Es agnóstico al proyecto: copiarlo a la
+  carpeta de herramientas del proyecto nuevo si se quiere GP4 a mano.
+  PkgTool.Core pkg_build escribe <CONTENT_ID>.pkg en el dir de salida y
+  pkg_validate debe imprimir [OK] en PKG Header Signature y resto de digests.
+  OJO límite del PkgTool de serie: PKGs de más de ~4 GB fallan ("Playgo
+  Chunk hash file was not allocated enough space"); para eso ps4-kit trae
+  scripts/build-pkgtool.sh (LibOrbisPkg con el arreglo) — irrelevante para
+  apps pequeñas.
+
+Qué debe salir bien en pkg_validate (lista corta):
+  [OK] PARAM_SFO digest · [OK] PFS Image Digest · [OK] Body Digest ·
+  [OK] PKG Header Signature · [OK] Debug RIF Signature
+
+================================================================================
+6. SUBIR E INSTALAR EN LA CONSOLA (GoldHEN, FTP)
+================================================================================
+  - FTP de GoldHEN: puerto 2121, usuario anonymous, sin contraseña.
+  - La IP de la PS4 rota por DHCP en cada arranque (en esta red se han visto
+    <console-ip> a <console-ip>). Antes de asumir que está apagada, barrer:
+      python3 -c "import socket; [print(ip) for ip in
+        ('<subnet>.%d'%i for i in range(100,115))
+        if socket.socket().connect_ex((ip,2121))==0]"
+    (ajustar al rango de la subred; el banner es "220 GoldHEN FTP server")
+  - Subir el .pkg a /data/pkg/ con ftplib (STOR, bloque 256 KiB) y verificar
+    que el tamaño remoto == tamaño local. Tiempos típicos en esta red:
+    ~4-5 MB/s (un PKG de 550 MB ≈ 2 min).
+  - Instalar desde el Package Installer de GoldHEN (menú de la consola):
+    el PKG aparece por su nombre de fichero/título.
+  - NO borrar PKGs ajenos de /data/pkg sin permiso expreso del dueño:
+    pueden ser de otras apps. Máximo orientativo: dejar solo los que se usen.
+  - Tras instalar, primer arranque: si crashea con CE-34878, guardar el .elf
+    y el .oelf del build junto al PKG: los crash-logs de la consola se
+    simbolizan contra ese binario exacto (así lo hace ps4-kit en su
+    build.sh: copia .elf/.oelf a una carpeta oelf/ por versión).
+  - Logs de la consola accesibles por FTP en /data/... según la app
+    (el título propio puede escribir los suyos en su ruta de datos).
+
+Helpers FTP ya escritos en disco (reutilizables tal cual):
+  ~/alice/repos/upstream/orbis-win/scripts/ftp-put.py
+  .../ftp-put-tree.py, ftp-get.py, ftp-rm.py, ftp-size.py, deploy.sh
+  (revisar la cabecera de cada uno: suele llevar host/puerto como argumento
+  o constante — ajustar a la IP del día).
+
+================================================================================
+7. RUTA AVANZADA (solo si la app lo necesita): título partido eboot+PRX
+================================================================================
+  orbis-win/scripts/build-app-ps4.sh + build-relocatable-wine-ps4.sh montan
+  el esquema de JkFlow: eboot.bin pequeño de traspaso + sce_module/*.prx de
+  runtime (libc.prx, libkernel, módulos propios...) + win/ con DLLs.
+  Es el patrón de los ports Wine completos. Requiere el árbol orbis-win
+  entero (src/, patches/, mesa-build...) y rutas SIN espacios (symlink tipo
+  ~/alice-hdd). Para una app normal (un juego/utilidad nativa) NO usar esto:
+  la ruta OpenOrbis de la sección 2 basta y sobra.
+  Referencias en disco de ese mundo:
+    ~/alice/repos/upstream/orbis-win/{scripts,docs,src}
+    ~/alice/repos/JkFlow/{title,wine,launcher}  (ejemplo real)
+    ~/alice/repos/ps4-kit/{gpu,runtime,param...} (Vulkan/Mesa)
+
+================================================================================
+8. ERRORES TÍPICOS (evitarlos desde el primer día)
+================================================================================
+  1. "clang: command not found" -> export PATH="/usr/lib/llvm-18/bin:$PATH".
+  2. PkgTool.Core falla con errores de librería/ssl -> falta
+     LD_LIBRARY_PATH con runtime/openssl11/lib (sección 0). Sin esto no hay PKG.
+  3. bin/linux vacío del OpenOrbis -> las tools viven en orbis-sdk-v1/bin/linux
+     (sección 0/2). No intentar descargar nada: ya están en disco.
+  4. CE-32957-6 / INVALID_CONTENTID -> TITLE_ID mal formado (no son 4+5) o
+     CONTENT_ID distinto entre GP4, param.sfo y nombre del fichero.
+  5. Rutas con espacios ("~/...") rompen los builds de
+     orbis-win/prospero-clang y algunos Makefiles: trabajar con symlink sin
+     espacios o en ~/<app>. La carpeta del HDD se llama literalmente
+     "1 TERA" (con espacio): entrecomillar siempre las rutas al teclear.
+  6. pkg_build escribe el .pkg en el directorio de salida que se le pase
+     (en los samples es ".", el del proyecto): buscarlo ahí, no en out/.
+  7. PKG > ~4 GB con el PkgTool de serie -> ver nota de la sección 5.
+  8. La IP de la PS4 cambia en cada arranque (DHCP): escanear antes de nada.
+  9. Assets vacíos: create-gp4/PkgTool se quejan de carpetas vacías en el
+     stage; no empaquetar directorios sin ficheros.
+  10. No mezclar herramientas: para una app simple, OpenOrbis (compilar) +
+      orbis-sdk-v1 (tools de PKG) + clang de sistema. ps4-kit/orbis-win solo
+      si la app pide Vulkan o runtime PRX partido.
+
+================================================================================
+9. COMPROBACIÓN FINAL ANTES DE ENTREGAR UN PKG
+================================================================================
+  [ ] PkgTool.Core pkg_validate en verde (todos los [OK]).
+  [ ] Tamaño remoto (FTP) == tamaño local tras subir a /data/pkg.
+  [ ] CONTENT_ID == param.sfo CONTENT_ID == nombre del .pkg.
+  [ ] TITLE_ID cumple ^[A-Z]{4}[0-9]{5}$.
+  [ ] .elf/.oelf del build guardados junto al .pkg (para crash-logs).
+  [ ] Instalado desde Package Installer y primer arranque probado en consola.
+  [ ] Si hay que retirar el PKG: se borra el .pkg de /data/pkg y se desinstala
+      el título desde el menú de la consola; no tocar PKGs de otras apps.
+
+FIN. Este documento es genérico de homebrew: no contiene rutas ni datos del
+proyecto Alice salvo las ubicaciones físicas de las herramientas compartidas
+de la máquina (toolchains, PkgTool y samples), que viven bajo alice/repos
+porque ahí se instalaron; para la app nueva no se necesita ninguna otra
+cosa de la carpeta alice/.

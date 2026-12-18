@@ -1,0 +1,976 @@
+================================================================================
+ARCHIVO: ~/alice/scripts/env.sh
+TAMANO: 2835 bytes
+================================================================================
+#!/usr/bin/env bash
+# Alice PS4 workspace. Everything lives on the 1 TB HDD; no SSD temp/cache.
+set -euo pipefail
+
+export ALICE_HDD="${ALICE_HDD:-~}"
+export ALICE_ROOT="${ALICE_ROOT:-$ALICE_HDD/alice}"
+
+# Keep all temp, cache, build and test artifacts on the HDD.
+export TMPDIR="$ALICE_ROOT/tmp"
+export TEMP="$ALICE_ROOT/tmp"
+export TMP="$ALICE_ROOT/tmp"
+export XDG_CACHE_HOME="$ALICE_ROOT/cache"
+export XDG_DATA_HOME="$ALICE_ROOT/cache"
+export ORBIS_WORK="$ALICE_ROOT/cache/orbis-ports"
+mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$ORBIS_WORK" "$ALICE_ROOT/build" "$ALICE_ROOT/out"
+
+# PS4 SDK / PkgTool.Core
+export ORBIS_SDK="$ALICE_ROOT/repos/upstream/orbis-win/sdk/orbis-sdk-v1"
+export PKGTOOL="$ORBIS_SDK/sdk/bin/linux/PkgTool.Core"
+export PS4_PKGTOOL_OPENSSL_LIB="$ALICE_ROOT/runtime/openssl11/lib"
+export LD_LIBRARY_PATH="${PS4_PKGTOOL_OPENSSL_LIB}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="${PS4_PKGTOOL_OPENSSL_LIB}${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+
+# PS4 homebrew toolchain / kit
+export PS4_KIT="$ALICE_ROOT/repos/ps4-kit"
+export OPENORBIS="$ALICE_ROOT/repos/upstream/OpenOrbis-PS4-Toolchain"
+export ORBIS_WIN="$ALICE_ROOT/repos/upstream/orbis-win"
+export ORBIS_PORTING_KIT="$ALICE_ROOT/repos/upstream/orbis-porting-kit"
+export ORBIS_COMPAT="$ALICE_ROOT/repos/upstream/orbis-compat"
+
+# JkFlow / Jk4Speed
+export JKFLOW="$ALICE_ROOT/repos/JkFlow"
+export JK4SPEED="$ALICE_ROOT/repos/Jk4Speed"
+export JKPRO="$ALICE_ROOT/repos/JkPro"
+export JKFLOW_BUILD_ROOT="$ALICE_ROOT/build/JkFlow"
+# No-space access path into the HDD: orbis-win's prospero-clang passes one big
+# unquoted $CFLAGS to clang, so every path in the PS4 title build must be free
+# of spaces. Symlink only -- the bytes still land on the HDD.
+export ALICE_NOSPACE="${ALICE_NOSPACE:-$HOME/alice-hdd}"
+export ALICE_TITLE_BUILD="$ALICE_NOSPACE/build/alice-title"
+export NATIVE298_PACKAGE277="$ALICE_TITLE_BUILD/native298-package277"
+export POSTLINK_PATH_MAP="${POSTLINK_PATH_MAP:-$ALICE_ROOT/templates/postlink-path-map.txt}"
+
+# Alice project
+export ALICE_PS4_PROJECT="$ALICE_ROOT/projects/alice-ps4"
+export ALICE_PKG_STAGE="$ALICE_PS4_PROJECT/pkg-stage"
+# Title ID must be 4 letters + 5 digits (native287-stage-pkg.sh enforces
+# ^[A-Z]{4}[0-9]{5}$). ALICE0001 (5L+4D) made the content ID invalid and the
+# console rejected the pkg with CE-32957-6 (INVALID_CONTENTID).
+export ALICE_TITLE_ID="ALIC00001"
+export ALICE_TITLE="Alice: Madness Returns"
+export ALICE_CONTENT_ID="IV0000-ALIC00001_00-ALIC000010000000"
+export ALICE_OUT="$ALICE_ROOT/out"
+
+# Own legally obtained PC copy goes here; game assets are NOT prepared by this workspace.
+export ALICE_GAME_PC="$ALICE_ROOT/Alice Madness Returns FULL GAME PC"
+export ALICE_GAME_PS4="/data/Alice"   # on console, PS4 path, not host SSD
+
+================================================================================
+ARCHIVO: ~/alice/scripts/make_gp4.py
+TAMANO: 3062 bytes
+================================================================================
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Copyright 2026 XxXJoker13XxX and contributors
+"""Write a GP4 project for PkgTool.Core pkg_build from a list of files.
+
+    python3 -I make_gp4.py OUT.gp4 CONTENT_ID FILES.tsv
+
+FILES.tsv: one "<package path>\t<absolute source path>" per line. The format is
+the one of the bench packages (mwbench002.gp4, package292.gp4): one chunk, one
+scenario, digital50, passcode zeros. Deterministic: files sorted by path, a
+fixed volume time (GP4_TIME, default 2026-11-23 00:00:00).
+"""
+import os
+import sys
+from xml.sax.saxutils import quoteattr
+
+
+def main(argv):
+    if len(argv) != 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    out, content_id, listing = argv
+    files = []
+    with open(listing, encoding='utf-8') as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if not line:
+                continue
+            targ, orig = line.split('\t')
+            if targ.startswith('/') or '..' in targ.split('/') or not os.path.isfile(orig):
+                print('make_gp4: bad entry %r -> %r' % (targ, orig), file=sys.stderr)
+                return 1
+            files.append((targ, orig))
+    files.sort()
+    if len({t for t, _ in files}) != len(files):
+        print('make_gp4: duplicate package path', file=sys.stderr)
+        return 1
+    tree = {}
+    for targ, _ in files:
+        node = tree
+        for part in targ.split('/')[:-1]:
+            node = node.setdefault(part, {})
+
+    def dirs(node):
+        return ''.join('<dir targ_name=%s>%s</dir>' % (quoteattr(k), dirs(v)) if v else '<dir targ_name=%s />' % quoteattr(k)
+                       for k, v in sorted(node.items()))
+
+    when = os.environ.get('GP4_TIME', '2026-11-23 00:00:00')
+    lines = [
+        "<?xml version='1.0' encoding='utf-8'?>",
+        '<psproject fmt="gp4" version="1000">',
+        '\t<volume>',
+        '\t\t<volume_type>pkg_ps4_app</volume_type>',
+        '\t\t<volume_id>PS4VOLUME</volume_id>',
+        '\t\t<volume_ts>%s</volume_ts>' % when,
+        '\t\t<package content_id=%s passcode="00000000000000000000000000000000" storage_type="digital50" app_type="full" />'
+        % quoteattr(content_id),
+        '\t\t<chunk_info chunk_count="1" scenario_count="1">',
+        '\t\t\t<chunks>',
+        '\t\t\t\t<chunk id="0" layer_no="0" label="Chunk #0" />',
+        '\t\t\t</chunks>',
+        '\t\t\t<scenarios default_id="0">',
+        '\t\t\t\t<scenario id="0" type="sp" initial_chunk_count="1" label="Scenario #0">0</scenario>',
+        '\t\t\t</scenarios>',
+        '\t\t</chunk_info>',
+        '\t</volume>',
+        '\t<files img_no="0">',
+    ]
+    lines += ['\t\t<file targ_path=%s orig_path=%s />' % (quoteattr(t), quoteattr(o)) for t, o in files]
+    lines += ['\t</files>', '\t<rootdir>', '\t\t' + dirs(tree), '\t</rootdir>', '</psproject>']
+    with open(out, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines) + '\n')
+    print('make_gp4: %d files -> %s' % (len(files), out))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
+
+================================================================================
+ARCHIVO: ~/alice/scripts/build-title-alice.sh
+TAMANO: 4445 bytes
+================================================================================
+#!/usr/bin/env bash
+# Title-only build for Alice: Madness Returns on PS4.
+# Drives native298-package277's build-relocatable-wine-ps4.sh with PKG=0, so it
+# produces only the two title artifacts:
+#   reloc-build/eboot.bin                     (low-address handoff stub)
+#   reloc-build/prx/relocated_wine_app.prx    (high-address Wine title PRX)
+# No Wine tree, no NLS/font/PE staging: the runtime comes prebuilt from the
+# JkFlow 1.00 pkg at pkg stage time. The seed *input tree* is copied out of
+# that stage (14 MB) only so build-app-ps4.sh can compute the N245 defines:
+# the seed importer has to know which prefix it may materialize.
+#
+# Everything runs through $ALICE_NOSPACE (symlink, no spaces): orbis-win's
+# prospero-clang hands one unquoted $CFLAGS string to clang.
+set -euo pipefail
+
+ALICE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=/dev/null
+source "$ALICE_ROOT/scripts/env.sh"
+
+: "${ALICE_NOSPACE:=$HOME/alice-hdd}"
+[[ -d $ALICE_NOSPACE ]] || { echo "missing no-space link $ALICE_NOSPACE" >&2; exit 1; }
+
+A="$ALICE_NOSPACE/build/alice-title"
+TREETITLE="$A/native298-package277"
+TOOLS="$A/native248-build-wine/tools"
+
+[[ -x $TREETITLE/orbis/scripts/build-relocatable-wine-ps4.sh ]] || {
+  echo "missing title tree $TREETITLE (run scripts/setup-alice-title.sh first)" >&2; exit 1; }
+[[ -x $TOOLS/clang ]] || { echo "missing tool links in $TOOLS" >&2; exit 1; }
+
+# --- module stubs the reloc script requires (libc.prx + libSceFios2.prx) ----
+# Seeded from the prebuilt JkFlow 1.00 package; native245-out is the path the
+# upstream example uses for them.
+STUBS="$A/native245-out/pkg-stage/sce_module"
+JK_STUBS="$ALICE_ROOT/runtime/JkFlow-1.00-gp4/sce_module"
+mkdir -p "$STUBS"
+for m in libc.prx libSceFios2.prx; do
+  [[ -f $JK_STUBS/$m ]] || { echo "missing stub $JK_STUBS/$m" >&2; exit 1; }
+  cmp -s "$JK_STUBS/$m" "$STUBS/$m" || cp -f "$JK_STUBS/$m" "$STUBS/$m"
+done
+
+# --- build environment (mirrors wine/build/title/build-launcher-base.sh.example,
+#     minus launcher/seed/Wine-tree inputs this title-only path does not use) --
+export PATH="$TOOLS:$PATH"
+export MESA_BUILD="$A/orbis-win/mesa-build"
+export PW_PS4_ROOT="$A/orbis-win"
+export TITLE_ID=ALIC00001 TITLE="Alice: Madness Returns"
+export PW_BUILD_ID=ALIC-01.00 PKG_VERSION=01.00
+export PW_ROOT="$TREETITLE/prospero"
+export PW_APP_OBJ="$TREETITLE/app-obj"
+export PW_BUILD_ROOT="$TREETITLE/reloc-build"
+export PW_MODULE_STUBS_DIR="$STUBS"
+export PW_EBOOT_NO_RELRO=1 PW_SPLIT_RUNTIME=0 \
+       PW_WINE64_WAIT_WATCHDOG=0 PW_WINE64_SERVER_DIRECT_OFF=0 PW_WINE64_HEAP_FLEXIBLE=0
+# No-space temp: env.sh's TMPDIR points into the spaced path.
+export TMPDIR="$TREETITLE/tmp" TEMP="$TREETITLE/tmp" TMP="$TREETITLE/tmp"
+unset PW_SHARED_LIBC PW_MESA_ZINK_DIR \
+      PS4_NTDLL32_DLL PS4_KERNELBASE32_DLL PS4_IPHLPAPI32_DLL || true
+
+# --- seed input tree (N245) ------------------------------------------------
+# native245_seed.c imports the prebuilt blur-native248 prefix from the pkg's
+# own seed245/ directory at run time. build-app-ps4.sh only needs the tree's
+# index to derive N245_SEED_END (last 64 bytes of seed.idx) and compile the
+# importer with the slug hash it must accept. Copy, not symlink: the build
+# reads the files and a link into the pkg stage would make one build mutate
+# the other's inputs.
+SEED_SRC="$ALICE_ROOT/projects/alice-ps4/pkg-stage/seed245"
+SEED_DIR="$ALICE_ROOT/build/alice-seed"
+[[ -f $SEED_SRC/blur-native248/seed.idx ]] || {
+  echo "missing seed $SEED_SRC/blur-native248/seed.idx (run build-alice-pkg.sh first)" >&2; exit 1; }
+mkdir -p "$SEED_DIR"
+if [[ ! -f $SEED_DIR/seed245/blur-native248/seed.idx ]] ||
+   ! cmp -s "$SEED_SRC/blur-native248/seed.idx" "$SEED_DIR/seed245/blur-native248/seed.idx"; then
+  rm -rf "$SEED_DIR/seed245"
+  cp -a "$SEED_SRC" "$SEED_DIR/seed245"
+fi
+: > "$SEED_DIR/runtime-pins.sha256"   # empty: build-app skips pin verification
+export N245_SEED_DIR="$SEED_DIR"
+export N245_SEED_END="$(tail -c 65 "$SEED_DIR/seed245/blur-native248/seed.idx" | head -c 64)"
+echo "== seed input: $N245_SEED_DIR end=$N245_SEED_END"
+
+mkdir -p "$TMPDIR" "$PW_APP_OBJ" "$PW_BUILD_ROOT"
+
+echo "== title build: $TITLE (TITLE_ID=$TITLE_ID PW_BUILD_ID=$PW_BUILD_ID)"
+bash "$TREETITLE/orbis/scripts/build-relocatable-wine-ps4.sh"
+
+echo
+echo "== outputs"
+ls -l "$PW_BUILD_ROOT/eboot.bin" "$PW_BUILD_ROOT/prx/relocated_wine_app.prx"
+sha256sum "$PW_BUILD_ROOT/eboot.bin" "$PW_BUILD_ROOT/prx/relocated_wine_app.prx"
+
+================================================================================
+ARCHIVO: ~/alice/projects/alice-ps4/scripts/build-alice-pkg.sh
+TAMANO: 2462 bytes
+================================================================================
+#!/usr/bin/env bash
+# Build a PS4 PKG from an already-built Alice title. All work happens in $ALICE_ROOT on the HDD.
+set -euo pipefail
+
+ALICE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+# shellcheck source=/dev/null
+source "$ALICE_ROOT/scripts/env.sh"
+
+PROJECT="$ALICE_ROOT/projects/alice-ps4"
+STAGE="$PROJECT/pkg-stage"
+OUT="$ALICE_ROOT/out"
+GP4="$PROJECT/alice-ps4.gp4"
+FILES="$PROJECT/files.tsv"
+ALICE_PKG_GAME="${ALICE_PKG_GAME:-0}"
+
+mkdir -p "$OUT" "$ALICE_ROOT/tmp" "$ALICE_ROOT/cache"
+
+# Required custom title outputs. These are NOT provided by MadnessPatch.
+[[ -f "$STAGE/eboot.bin" ]] || { echo "missing $STAGE/eboot.bin" >&2; exit 1; }
+[[ -f "$STAGE/sce_module/relocated_wine_app.prx" ]] || { echo "missing $STAGE/sce_module/relocated_wine_app.prx" >&2; exit 1; }
+[[ -d "$STAGE/sce_module" ]] || { echo "missing $STAGE/sce_module" >&2; exit 1; }
+[[ -d "$STAGE/win" ]] || { echo "missing $STAGE/win" >&2; exit 1; }
+[[ -f "$STAGE/sce_sys/param.sfo" ]] || { echo "missing $STAGE/sce_sys/param.sfo" >&2; exit 1; }
+[[ -f "$STAGE/sce_sys/keystone" ]] || { echo "missing $STAGE/sce_sys/keystone" >&2; exit 1; }
+
+# sce_sys icons.
+for f in icon0.png pic0.png pic1.png; do
+  [[ -f "$STAGE/sce_sys/$f" ]] || { echo "missing $STAGE/sce_sys/$f" >&2; exit 1; }
+done
+
+# Wine prefix seed.
+[[ -d "$STAGE/seed245" ]] || echo "warning: no $STAGE/seed245; JkFlow/Jk4Speed seed may be required" >&2
+
+# Optional: bundle the PC game. Default keeps pkg small; PS4 runtime expects game on console.
+if [[ "$ALICE_PKG_GAME" == "1" ]]; then
+  [[ -d "${ALICE_GAME_PC:?set ALICE_GAME_PC}" ]] || { echo "missing ALICE_GAME_PC=$ALICE_GAME_PC" >&2; exit 1; }
+  mkdir -p "$STAGE/game"
+  cp -a "$ALICE_GAME_PC/." "$STAGE/game/"
+fi
+
+# MadnessPatch configs + DXVK client go inside the game Win32 folder, not pkg root.
+# Copy prebuilt artifacts manually before calling this script.
+
+: > "$FILES"
+(
+  cd "$STAGE"
+  find . -type f -printf '%P\0' | LC_ALL=C sort -z | while IFS= read -r -d '' rel; do
+    printf '%s\t%s\n' "$rel" "$STAGE/$rel"
+  done
+) > "$FILES"
+
+python3 -I "$ALICE_ROOT/scripts/make_gp4.py" "$GP4" "$ALICE_CONTENT_ID" "$FILES"
+
+"$PKGTOOL" pkg_build "$GP4" "$OUT"
+
+# Validate the produced pkg.
+pkg="$(find "$OUT" -maxdepth 1 -type f -name '*.pkg' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)"
+[[ -n "$pkg" ]] || { echo "pkg_build did not produce a .pkg in $OUT" >&2; exit 1; }
+"$PKGTOOL" pkg_validate "$pkg"
+echo "built and validated: $pkg"
+
+================================================================================
+ARCHIVO: ~/alice/projects/alice-ps4/scripts/prepare-pkg-stage.sh
+TAMANO: 1289 bytes
+================================================================================
+#!/usr/bin/env bash
+# Copy runtime pieces from a custom JkFlow/Jk4Speed-style title build into pkg-stage.
+set -euo pipefail
+
+ALICE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+PROJECT="$ALICE_ROOT/projects/alice-ps4"
+STAGE="$PROJECT/pkg-stage"
+TITLE_BUILD="${1:?usage: prepare-pkg-stage.sh /path/to/custom-title-build}"
+
+mkdir -p "$STAGE/sce_module" "$STAGE/sce_sys" "$STAGE/win"
+
+[[ -f "$TITLE_BUILD/eboot.bin" ]] || { echo "missing $TITLE_BUILD/eboot.bin" >&2; exit 1; }
+[[ -d "$TITLE_BUILD/sce_module" ]] || { echo "missing $TITLE_BUILD/sce_module" >&2; exit 1; }
+[[ -d "$TITLE_BUILD/win" ]] || { echo "missing $TITLE_BUILD/win" >&2; exit 1; }
+
+cp "$TITLE_BUILD/eboot.bin" "$STAGE/eboot.bin"
+cp -a "$TITLE_BUILD/sce_module/." "$STAGE/sce_module/"
+cp -a "$TITLE_BUILD/win/." "$STAGE/win/"
+
+if [[ -d "$TITLE_BUILD/seed245" ]]; then
+  mkdir -p "$STAGE/seed245"
+  cp -a "$TITLE_BUILD/seed245/." "$STAGE/seed245/"
+fi
+
+if [[ -d "$TITLE_BUILD/alice-files" ]]; then
+  mkdir -p "$STAGE/alice-files"
+  cp -a "$TITLE_BUILD/alice-files/." "$STAGE/alice-files/"
+fi
+
+# Keep Alice's param.sfo generated for title id ALIC00001; only copy keystone if missing.
+[[ -f "$STAGE/sce_sys/keystone" ]] || cp "$TITLE_BUILD/sce_sys/keystone" "$STAGE/sce_sys/keystone"
+
+echo "prepared $STAGE"
+
+================================================================================
+ARCHIVO: ~/alice/projects/alice-ps4/scripts/apply-madnesspatch.sh
+TAMANO: 1312 bytes
+================================================================================
+#!/usr/bin/env bash
+# Apply MadnessPatch artifacts to a copied Alice PC tree. Nothing is written to the original game.
+set -euo pipefail
+
+ALICE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+PROJECT="$ALICE_ROOT/projects/alice-ps4"
+GAME_PC="${1:?usage: apply-madnesspatch.sh /path/to/AliceMadnessReturns-PC}"
+WIN32="$GAME_PC/Game/Alice2/Binaries/Win32"
+CONFIG="$PROJECT/config"
+
+[[ -f "$WIN32/AliceMadnessReturns.exe" ]] || { echo "missing $WIN32/AliceMadnessReturns.exe" >&2; exit 1; }
+
+# MadnessPatch itself must be built as Windows x86 dinput8.dll.
+MADNESSPATCH_DLL="${MADNESSPATCH_DLL:-$ALICE_ROOT/repos/MadnessPatch-build/dinput8.dll}"
+[[ -f "$MADNESSPATCH_DLL" ]] || { echo "missing built MadnessPatch dinput8.dll: $MADNESSPATCH_DLL" >&2; exit 1; }
+
+cp "$MADNESSPATCH_DLL" "$WIN32/dinput8.dll"
+cp "$CONFIG/MadnessPatch.ini" "$WIN32/MadnessPatch.ini"
+
+# Native DXVK d3d9 client used by JkFlow/Jk4Speed. Pick the same build as sce_module/dxvknative.prx.
+DXVK_D3D9="${DXVK_D3D9:-$ALICE_ROOT/runtime/Jk4Speed-1.11-gp4/jk4speed-files/d3d9.dll}"
+[[ -f "$DXVK_D3D9" ]] || { echo "missing DXVK d3d9.dll: $DXVK_D3D9" >&2; exit 1; }
+cp "$DXVK_D3D9" "$WIN32/d3d9.dll"
+
+# Do not enable PhysX GPU on PS4; CPU PhysX / PhysXLevel=0 is the initial path.
+echo "applied MadnessPatch + DXVK d3d9 to $WIN32"
+
+================================================================================
+ARCHIVO: ~/alice/scripts/setup-alice-title.sh
+TAMANO: 8823 bytes
+================================================================================
+#!/usr/bin/env bash
+# Reconstruct the native298-package277 base title tree (non-faithful: marked in
+# RECONSTRUCTION-NOTES.txt) plus every toolchain input the title-only build of
+# eboot.bin + relocated_wine_app.prx needs.
+#
+# Everything is created under a path with NO SPACES, because orbis-win's
+# prospero-clang builds one big unquoted $CFLAGS string and clang word-splits it.
+# $ALICE_NOSPACE is a symlink into the HDD, so the bytes still land on the HDD.
+set -euo pipefail
+
+ALICE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=/dev/null
+source "$ALICE_ROOT/scripts/env.sh"
+
+: "${ALICE_NOSPACE:=$HOME/alice-hdd}"
+[[ -d "$ALICE_NOSPACE" ]] || { echo "missing no-space link $ALICE_NOSPACE (ln -s \"$ALICE_ROOT\" $ALICE_NOSPACE)" >&2; exit 1; }
+
+A="$ALICE_NOSPACE/build/alice-title"
+PW_SRC="$ALICE_ROOT/repos/upstream/prospero-win-plastikman"
+OW_SRC="$ALICE_ROOT/repos/upstream/orbis-win"
+JK="$ALICE_ROOT/repos/JkFlow"
+SDK="$OW_SRC/sdk/orbis-sdk-v1"
+TITLE="$A/native298-package277"
+
+[[ -f "$SDK/BUNDLE.txt" ]] || { echo "missing SDK bundle at $SDK" >&2; exit 1; }
+mkdir -p "$A" "$ALICE_ROOT/tmp"
+export TMPDIR="$ALICE_ROOT/tmp" TEMP="$ALICE_ROOT/tmp" TMP="$ALICE_ROOT/tmp"
+
+say(){ printf '\n== %s\n' "$*"; }
+
+# ---------------------------------------------------------------- trees ------
+say "patched prospero-win (series part 1)"
+if [[ ! -d "$A/prospero-win/.done" ]]; then
+  rm -rf "$A/prospero-win.new"
+  mkdir -p "$A/prospero-win.new"
+  rsync -a --exclude='.git' "$PW_SRC/" "$A/prospero-win.new/"
+  for p in "$JK"/wine/patches/prospero-win/*.patch; do
+    printf '   %s\n' "${p##*/}"
+    patch --batch --no-backup-if-mismatch -p1 -d "$A/prospero-win.new" -i "$p"
+  done
+  rm -rf "$A/prospero-win"
+  mv "$A/prospero-win.new" "$A/prospero-win"
+  mkdir -p "$A/prospero-win/.done"
+fi
+
+say "patched orbis-win (series part 2)"
+if [[ ! -d "$A/orbis-win/.done" ]]; then
+  rm -rf "$A/orbis-win.new"
+  mkdir -p "$A/orbis-win.new"
+  rsync -a --exclude='.git' --exclude='sdk/' --exclude='build/' "$OW_SRC/" "$A/orbis-win.new/"
+  for p in "$JK"/wine/patches/orbis-win/*.patch; do
+    printf '   %s\n' "${p##*/}"
+    patch --batch --no-backup-if-mismatch -p1 -d "$A/orbis-win.new" -i "$p"
+  done
+  # series part 2: the removed line held a build-host path.
+  sed -i 's|^ROOT=~/ps4-gladius$|ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." \&\& pwd -P)|' \
+    "$A/orbis-win.new/scripts/sync-toolchain.sh"
+  # OW/prospero-win is a link to PW (series part 2).
+  ln -sfn "$A/prospero-win" "$A/orbis-win.new/prospero-win"
+  # The SDK bundle: link, never copied (it is ~1 GB).
+  mkdir -p "$A/orbis-win.new/sdk"
+  ln -sfn "$SDK" "$A/orbis-win.new/sdk/orbis-sdk-v1"
+  rm -rf "$A/orbis-win"
+  mv "$A/orbis-win.new" "$A/orbis-win"
+  mkdir -p "$A/orbis-win/.done"
+fi
+
+# ------------------------------------------------- MESA_BUILD (prospero-clang)
+# prospero-clang needs $MESA_BUILD/orbis-compat/{include,build} and
+# $MESA_BUILD/orbis-porting-kit/cmake/orbis-tls.ld. The SDK bundle carries all
+# three; only signal.h needs the FreeBSD signal numbers the kernel parses.
+say "MESA_BUILD overlay ($A/orbis-win/mesa-build)"
+MB="$A/orbis-win/mesa-build"
+if [[ ! -d "$MB/.done" ]]; then
+  mkdir -p "$MB/orbis-compat" "$MB/orbis-porting-kit"
+  rm -rf "$MB/orbis-compat/include"
+  cp -a "$SDK/orbis-compat/include" "$MB/orbis-compat/include"
+  ln -sfn "$SDK/orbis-compat/build"   "$MB/orbis-compat/build"
+  ln -sfn "$SDK/orbis-compat/cmake"   "$MB/orbis-porting-kit/cmake"
+  # This patch carries only diff --git/index/@@ (no ---/+++ lines), so GNU
+  # patch cannot see the target path; git apply reads it from the --git header.
+  git -C "$MB" apply --whitespace=nowarn -p2 \
+    "$OW_SRC/src/wine-platform-patches-ps4/0002-orbis-compat-use-freebsd-signal-numbers.patch"
+  mkdir -p "$MB/.done"
+fi
+
+# ------------------------------------------------------------- tool links -----
+# orbis-win's scripts and prospero-clang all compute their root with
+# `pwd -P`, which is getcwd(2) and therefore resolves our $ALICE_NOSPACE
+# symlink back into "~" -- and prospero-clang then hands the
+# resulting space-ridden $CFLAGS to clang unsplit. Our copies are ours, so the
+# root computation becomes logical: `cd` keeps the path we invoked them with.
+logical_pwd(){
+  local dir=$1 f
+  [[ -d $dir ]] || return 0
+  while IFS= read -r -d '' f; do
+    grep -q 'pwd -P' "$f" || continue
+    sed -i 's/\bpwd -P\b/pwd -L/g' "$f"
+    printf '   logical: %s\n' "${f#$A/}"
+  done < <(find "$dir" -type f \( -name '*.sh' -o -name 'prospero-clang' \) -print0)
+}
+logical_pwd "$A/orbis-win/scripts"
+logical_pwd "$A/orbis-win/src/toolchain"
+
+say "tool links"
+TOOLS="$A/native248-build-wine/tools"
+mkdir -p "$TOOLS"
+link_tool(){ local name=$1 path=$2; [[ -e $path ]] || return 0; ln -sfn "$path" "$TOOLS/$name"; }
+link_tool clang       "$(command -v clang-18)"
+link_tool clang++     "$(command -v clang++-18)"
+link_tool llvm-ar     "$(command -v llvm-ar-18)"
+link_tool llvm-objcopy "$(command -v llvm-objcopy-18)"
+link_tool llvm-readelf "$(command -v llvm-readelf-18)"
+link_tool llvm-nm     "$(command -v llvm-nm-18)"
+link_tool llvm-size   "$(command -v llvm-size-18)"
+link_tool llvm-strip  "$(command -v llvm-strip-18)"
+link_tool llvm-addr2line "$(command -v llvm-addr2line-18)"
+link_tool ld.lld      "$(command -v ld.lld-18)"
+
+# --------------------------------------------------- ps4-wine-sdk toolchain ----
+say "prepare-ps4-toolchain.sh (libwineshim.a, libps4stubs.a, module_param.o)"
+export PATH="$TOOLS:$PATH"
+export PW_ROOT="$A/prospero-win"
+if [[ ! -s "$A/orbis-win/build/ps4-wine-sdk/libwineshim.a" ]]; then
+  # clang's PS4 driver wants "orbis-ld"; OpenOrbis ships ld.lld under its own name.
+  mkdir -p "$A/orbis-win/build/ps4-wine-sdk/bin"
+  ln -sfn "$(command -v ld.lld-18)" "$A/orbis-win/build/ps4-wine-sdk/bin/orbis-ld"
+  bash "$A/orbis-win/scripts/prepare-ps4-toolchain.sh"
+fi
+ls -l "$A/orbis-win/build/ps4-wine-sdk/bin" "$A/orbis-win/build/ps4-wine-sdk"/*.a \
+      "$A/orbis-win/build/ps4-wine-sdk/module_param.o"
+
+# ---------------------------------------------- native298-package277 (title) ---
+say "title tree $TITLE"
+if [[ ! -d "$TITLE/.done" ]]; then
+  rm -rf "$TITLE.new"
+  mkdir -p "$TITLE.new/prospero" "$TITLE.new/orbis"
+
+  # The four folders the base tree holds as its own copies: fresh archives of
+  # prospero-win 108194e / orbis-win 9749fcd, then title-base (series part 4).
+  mkdir -p "$TITLE.new/prospero/native" "$TITLE.new/prospero/src"
+  rsync -a --exclude='.git' "$PW_SRC/native/" "$TITLE.new/prospero/native/"
+  rsync -a --exclude='.git' "$PW_SRC/src/"    "$TITLE.new/prospero/src/"
+  mkdir -p "$TITLE.new/orbis/scripts" "$TITLE.new/orbis/src/native"
+  rsync -a --exclude='.git' "$OW_SRC/scripts/"       "$TITLE.new/orbis/scripts/"
+  rsync -a --exclude='.git' "$OW_SRC/src/native/"    "$TITLE.new/orbis/src/native/"
+
+  patch --batch --no-backup-if-mismatch -p1 -d "$TITLE.new" \
+    -i "$JK/wine/patches/title-base/0001-title-base.patch"
+
+  # Every other folder of the base tree is a link to PW or OW (parts 1-2).
+  for d in "$A/prospero-win"/*; do
+    n=${d##*/}
+    [[ $n == native || $n == src ]] && continue
+    ln -sfn "$d" "$TITLE.new/prospero/$n"
+  done
+  for d in "$A/orbis-win"/*; do
+    n=${d##*/}
+    [[ $n == scripts || $n == src || $n == .done ]] && continue
+    ln -sfn "$d" "$TITLE.new/orbis/$n"
+  done
+  mkdir -p "$TITLE.new/orbis/src"
+  for d in "$A/orbis-win/src"/*; do
+    n=${d##*/}
+    [[ $n == native ]] && continue
+    ln -sfn "$d" "$TITLE.new/orbis/src/$n"
+  done
+
+  # One file of the base tree is not published: the Blur logo bitmap. The
+  # launcher renderer is the only consumer and this title runs no launcher, so
+  # a same-shape placeholder keeps the tree compiling.
+  if [[ ! -f "$PW_SRC/src/pw_blur_logo.h" ]]; then
+    cat > "$TITLE.new/prospero/src/pw_blur_logo.h" <<'EOF'
+/* SPDX-License-Identifier: LGPL-2.1-or-later
+ * PLACEHOLDER. The real prospero/src/pw_blur_logo.h is a 412x212 RGB bitmap
+ * of the Blur box art (sha256 6f3394cf33f9280ae5a7780b52c70059d0d97dca1fe4369a6ab41cbe20343bcf)
+ * and is deliberately not published. This title runs PW_FIXED_PROFILE, so
+ * pw_launcher_render never draws it; only the symbol shape must exist. */
+#ifndef PW_BLUR_LOGO_H
+#define PW_BLUR_LOGO_H
+#include <stdint.h>
+#define PW_BLUR_LOGO_W 412
+#define PW_BLUR_LOGO_H 212
+static const uint8_t pw_blur_logo[PW_BLUR_LOGO_W * PW_BLUR_LOGO_H * 3] = { 0 };
+#endif
+EOF
+  fi
+
+  printf 'native298-package277-rebuilt\nnot native298-package277\nnot byte-for-byte\n' \
+    > "$TITLE.new/RECONSTRUCTION-NOTES.txt"
+
+  rm -rf "$TITLE"
+  mv "$TITLE.new" "$TITLE"
+  mkdir -p "$TITLE/.done"
+fi
+logical_pwd "$TITLE/orbis/scripts"
+
+say "title tree top"
+find "$TITLE" -maxdepth 2 -mindepth 1 \( -type l -o -type d \) -printf '%P -> %l\n' | sort | sed -n '1,120p'
+
+say "ready: $A"
+
+================================================================================
+ARCHIVO: ~/alice/scripts/build-alice-wineps4-pkg.sh
+TAMANO: 3096 bytes
+================================================================================
+#!/usr/bin/env bash
+# Rebuild Alice's PKG with the WinePS4 v01.16 runtime extracted from its release.
+# Keeps title ID ALIC00001 and the game data where it already is (/data/Alice/Game).
+set -euo pipefail
+
+ALICE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=/dev/null
+source "$ALICE_ROOT/scripts/env.sh"
+
+EXTRACTED="${1:-$ALICE_ROOT/out/wineps4-extracted}"
+STAGE="$ALICE_ROOT/projects/alice-wineps4/pkg-stage"
+OUT="$ALICE_ROOT/out"
+GP4="$ALICE_ROOT/projects/alice-wineps4/alice-wineps4.gp4"
+FILES="$ALICE_ROOT/projects/alice-wineps4/files.tsv"
+
+[[ -d $EXTRACTED ]] || { echo "missing extracted tree $EXTRACTED" >&2; exit 1; }
+ROOT="$(find "$EXTRACTED" -name eboot.bin -printf '%h\n' | head -1)"
+[[ -n $ROOT ]] || { echo "no eboot.bin under $EXTRACTED" >&2; exit 1; }
+echo "== runtime root: $ROOT"
+
+# Back up the working pkg locally before rebuilding.
+CURRENT="$OUT/IV0000-ALIC00001_00-ALIC000010000000.pkg"
+if [[ -f $CURRENT && ! -f $OUT/alice-classic-backup.pkg ]]; then
+  cp -p "$CURRENT" "$OUT/alice-classic-backup.pkg"
+  echo "== backed up current pkg -> alice-classic-backup.pkg"
+fi
+
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+cp -a "$ROOT/." "$STAGE/"
+
+# Runtime patched to read run.txt/env.txt from /app0 (the pkg itself).
+PATCHED="$ALICE_ROOT/out/wineps4-patched"
+if [[ -f $PATCHED/wineps4.bin && -f $PATCHED/wineps4-lite.bin ]]; then
+  cp -f "$PATCHED/wineps4.bin" "$PATCHED/wineps4-lite.bin" "$STAGE/"
+  echo "== runtime patched: run.txt/env.txt -> /app0/"
+fi
+
+# Alice identity on top of the WinePS4 package.
+ALICE_SYS="$ALICE_ROOT/projects/alice-ps4/pkg-stage/sce_sys"
+mkdir -p "$STAGE/sce_sys"
+cp -a "$ALICE_SYS/." "$STAGE/sce_sys/"
+for f in param.sfo icon0.png pic0.png pic1.png keystone; do
+  [[ -f $STAGE/sce_sys/$f ]] || { echo "missing sce_sys/$f" >&2; exit 1; }
+done
+
+# run.txt: the first line is the program, the rest are arguments, one per line.
+cat > "$STAGE/run.txt" <<'RUN'
+Z:\data\Alice\Game\Alice2\Binaries\Win32\AliceMadnessReturns.exe
+-LANGUAGE=ESN
+RUN
+
+# Diagnostics/HUD. WinePS4 reads env.txt from /data/WinePS4; the stage copy is
+# a seed for a fresh install. The FTP upload script also writes it there.
+cat > "$STAGE/env.txt" <<'ENV'
+WINEPS4_DXVK=1
+DXVK_HUD=fps,frametimes,memory
+DXVK_LOG_LEVEL=info
+ENV
+
+# If the package carries a /data seed tree, put the launcher config there too.
+if [[ -d $STAGE/data/WinePS4 ]]; then
+  cp -f "$STAGE/run.txt" "$STAGE/data/WinePS4/run.txt"
+  cp -f "$STAGE/env.txt" "$STAGE/data/WinePS4/env.txt"
+fi
+
+: > "$FILES"
+(
+  cd "$STAGE"
+  find . -type f -printf '%P\0' | LC_ALL=C sort -z | while IFS= read -r -d '' rel; do
+    printf '%s\t%s\n' "$rel" "$STAGE/$rel"
+  done
+) > "$FILES"
+
+python3 -I "$ALICE_ROOT/scripts/make_gp4.py" "$GP4" "$ALICE_CONTENT_ID" "$FILES"
+"$PKGTOOL" pkg_build "$GP4" "$OUT"
+
+BUILT="$OUT/IV0000-ALIC00001_00-ALIC000010000000.pkg"
+[[ -f $BUILT ]] || { echo "pkg_build produced no pkg" >&2; exit 1; }
+"$PKGTOOL" pkg_validate "$BUILT"
+cp -f "$BUILT" "$OUT/IV0000-ALIC00001_00-ALIC000010000000-wineps4.pkg"
+echo "built and validated: $OUT/IV0000-ALIC00001_00-ALIC000010000000-wineps4.pkg"
+
+================================================================================
+ARCHIVO: ~/alice/scripts/build-alice-wineps4-v2.sh
+TAMANO: 3605 bytes
+================================================================================
+#!/usr/bin/env bash
+# Alice on the WinePS4 v01.16 runtime, with our game data, MadnessPatch,
+# 1080p CRLF configs, 0% profile and a loading wallpaper instead of the desktop.
+set -euo pipefail
+ALICE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source "$ALICE_ROOT/scripts/env.sh"
+EXTRACTED="$ALICE_ROOT/out/wineps4-extracted"
+STAGE="$ALICE_ROOT/projects/alice-wineps4-v2/pkg-stage"
+OUT="$ALICE_ROOT/out"
+GP4="$ALICE_ROOT/projects/alice-wineps4-v2/alice.gp4"
+FILES="$ALICE_ROOT/projects/alice-wineps4-v2/files.tsv"
+ROOT="$(find "$EXTRACTED" -name eboot.bin -printf '%h\n' | head -1)"
+rm -rf "$STAGE"; mkdir -p "$STAGE"; cp -a "$ROOT/." "$STAGE/"
+
+# Binary patches: run.txt/env.txt/desktop.ini are read from /app0 inside the pkg.
+python3 - "$STAGE" <<'PY'
+import sys,os,re
+d=sys.argv[1]
+old_new=[(b'/data/WinePS4/run.txt',b'/app0/run.txt'),
+         (b'/data/WinePS4/env.txt',b'/app0/env.txt'),
+         (b'/data/WinePS4/desktop.ini',b'/app0/desktop.ini')]
+for name in ('wineps4.bin','wineps4-lite.bin'):
+    p=os.path.join(d,name); b=open(p,'rb').read()
+    for old,new in old_new:
+        b=b.replace(old,new+b'\0'*(len(old)-len(new)))
+    open(p,'wb').write(b); print('patched',name)
+PY
+
+# Alice identity.
+cp -a "$ALICE_ROOT/projects/alice-ps4/pkg-stage/sce_sys/." "$STAGE/sce_sys/"
+
+# Auto-run the game, no movies, Spanish.
+cat > "$STAGE/run.txt" <<'RUN'
+Z:\data\Alice\Game\Alice2\Binaries\Win32\AliceMadnessReturns.exe
+-log
+-nostartupmovies
+-LANGUAGE=ESN
+RUN
+
+cat > "$STAGE/env.txt" <<'ENV'
+WINEPS4_DXVK=1
+WINEDLLOVERRIDES=d3d8,d3d9,d3d10core,d3d11,dxgi,dinput8=n
+USER=Alice
+USERNAME=Alice
+DXVK_HUD=fps,frametimes,memory
+WINEDEBUG=err+all,module
+DXVK_LOG_LEVEL=info
+DXVK_LOG_PATH=/data/WinePS4
+ENV
+
+# Loading wallpaper instead of the Windows desktop.
+cat > "$STAGE/desktop.ini" <<'INI'
+theme=dark
+background=photo:/app0/ui/loading.jpg
+pointer=10
+INI
+mkdir -p "$STAGE/ui"
+python3 - "$STAGE/ui/loading.jpg" <<'PY'
+from PIL import Image,ImageDraw,ImageFont
+import sys
+img=Image.open('~/Descargas/photo_2026-12-05_14-12-08.jpg').convert('RGB').resize((1920,1080),Image.LANCZOS)
+d=ImageDraw.Draw(img)
+f='~/Descargas/alice_in_wonderland/Alice_in_Wonderland_3.ttf'
+d.rectangle((500,300,1420,520),fill=(8,16,24))
+d.text((960,360),'Alice: Madness Returns',font=ImageFont.truetype(f,64),fill=(255,255,255),anchor='mm')
+d.text((960,450),'Loading - please wait',font=ImageFont.truetype(f,40),fill=(255,255,255),anchor='mm')
+d.text((1880,1030),'By KiZeo',font=ImageFont.truetype(f,40),fill=(255,255,255),anchor='ra')
+img.save(sys.argv[1],quality=92)
+print('wallpaper',sys.argv[1])
+PY
+
+# Prefix seed: 1080p CRLF configs and the 0% profile.
+DEST="$STAGE/wine/prefix/drive_c/users/ps4/Documents/My Games/Alice Madness Returns/AliceGame"
+mkdir -p "$DEST/Config" "$DEST/CheckPoint/Alice"
+cp -a "$ALICE_ROOT/projects/alice-ps4/profile-seed/Config/." "$DEST/Config/"
+cp -f "$ALICE_ROOT/projects/alice-ps4/profile-seed/CheckPoint/PC_ProfileList.sav" "$DEST/CheckPoint/"
+cp -a "$ALICE_ROOT/projects/alice-ps4/profile-seed/CheckPoint/Alice/." "$DEST/CheckPoint/Alice/"
+
+: > "$FILES"
+( cd "$STAGE"; find . -type f -printf '%P\0' | LC_ALL=C sort -z | while IFS= read -r -d '' rel; do
+    printf '%s\t%s\n' "$rel" "$STAGE/$rel"; done ) > "$FILES"
+python3 -I "$ALICE_ROOT/scripts/make_gp4.py" "$GP4" "$ALICE_CONTENT_ID" "$FILES"
+"$PKGTOOL" pkg_build "$GP4" "$OUT"
+BUILT="$OUT/IV0000-ALIC00001_00-ALIC000010000000.pkg"
+"$PKGTOOL" pkg_validate "$BUILT"
+cp -f "$BUILT" "$OUT/IV0000-ALIC00001_00-ALIC000010000000-wineps4-v4.pkg"
+echo "built: $OUT/IV0000-ALIC00001_00-ALIC000010000000-wineps4-v4.pkg"
+
+================================================================================
+ARCHIVO: ~/alice/scripts/upload-alice-wineps4.py
+TAMANO: 1277 bytes
+================================================================================
+#!/usr/bin/env python3
+# Sube el pkg con el runtime de WinePS4 sin borrar ningún pkg existente.
+from ftplib import FTP
+import io, os, time
+
+HOST = "<console-ip>"
+LOCAL = "~/alice/out/IV0000-ALIC00001_00-ALIC000010000000-wineps4.pkg"
+REMOTE = "/data/pkg/IV0000-ALIC00001_00-ALIC000010000000-wineps4.pkg"
+
+if not os.path.isfile(LOCAL):
+    raise SystemExit("falta el pkg local: " + LOCAL)
+
+f = FTP()
+f.connect(HOST, 2121, timeout=30)
+f.login("anonymous", "")
+f.cwd("/data/pkg")
+print("pkgs actuales:", [n for n in f.nlst() if n.lower().endswith(".pkg")])
+t0 = time.time()
+with open(LOCAL, "rb") as fp:
+    f.storbinary("STOR " + REMOTE.split("/")[-1], fp, blocksize=262144)
+print("subido en %.1fs" % (time.time() - t0))
+print("pkgs ahora:", [n for n in f.nlst() if n.lower().endswith(".pkg")])
+
+# Si WinePS4 ya creó su carpeta, dejamos también la configuración de Alice ahí.
+try:
+    f.cwd("/data/WinePS4")
+except Exception:
+    print("WinePS4 aun no ha creado /data/WinePS4; config se aplicara en el staging")
+else:
+    run = ("Z:\\data\\Alice\\Game\\Alice2\\Binaries\\Win32\\AliceMadnessReturns.exe\n"
+           "-LANGUAGE=ESN\n").encode("utf-8")
+    f.storbinary("STOR run.txt", io.BytesIO(run))
+    print("run.txt escrito en /data/WinePS4")
+f.quit()
+
+================================================================================
+ARCHIVO: ~/alice/scripts/wineps4-alice-stage.py
+TAMANO: 3922 bytes
+================================================================================
+#!/usr/bin/env python3
+# Prepara Alice para arrancar dentro de WinePS4 v01.16, sin tocar el port actual.
+# Uso: python3 scripts/wineps4-alice-stage.py
+# Requiere: WinePS4 instalado y arrancado una vez (debe existir /data/WinePS4/prefix).
+
+from ftplib import FTP
+import io
+import os
+import sys
+
+HOST = "<console-ip>"
+PORT = 2121
+
+GAME_EXE = r"Z:\data\Alice\Game\Alice2\Binaries\Win32\AliceMadnessReturns.exe"
+GAME_CFG_LOCAL = "/data/Alice/Game/Alice2/AliceGame/Config/DefaultEngine.ini"
+CFG_SOURCE = os.path.expanduser(
+    "~/Descargas/Alice Madness Returns/Original/Config/AliceEngine.ini"
+)
+
+RUN_LINES = [GAME_EXE, "-LANGUAGE=ESN", "-NOGUI"]
+
+ENV_LINES = [
+    "WINEPS4_DXVK=1",
+    "DXVK_HUD=fps,frametimes,memory",
+    "DXVK_LOG_LEVEL=info",
+    "DXVK_LOG_PATH=/data/WinePS4",
+]
+
+
+def read_ftp(ftp, path):
+    buf = io.BytesIO()
+    ftp.retrbinary("RETR " + path, buf.write)
+    return buf.getvalue()
+
+
+def write_ftp(ftp, path, data):
+    ftp.storbinary("STOR " + path, io.BytesIO(data))
+
+
+def exists(ftp, path):
+    try:
+        ftp.size(path)
+        return True
+    except Exception:
+        return False
+
+
+def main():
+    ftp = FTP()
+    ftp.connect(HOST, PORT, timeout=30)
+    ftp.login("anonymous", "")
+
+    if not exists(ftp, "/data/WinePS4/prefix"):
+        print("WinePS4 aun no ha creado /data/WinePS4/prefix.")
+        print("Instala el pkg, arranca WinePS4 una vez y vuelve a ejecutar este script.")
+        ftp.quit()
+        return 1
+
+    # run.txt: una linea por argumento; el primero es el ejecutable.
+    write_ftp(ftp, "/data/WinePS4/run.txt", ("\n".join(RUN_LINES) + "\n").encode("utf-8"))
+    print("run.txt escrito:", " | ".join(RUN_LINES))
+
+    # env.txt: conservar lo que ya haya; anadir solo lo que falte.
+    env_path = "/data/WinePS4/env.txt"
+    try:
+        env = read_ftp(ftp, env_path).decode("utf-8", errors="replace")
+    except Exception:
+        env = ""
+    existing = {line.split("=", 1)[0] for line in env.splitlines() if "=" in line}
+    additions = [line for line in ENV_LINES if line.split("=", 1)[0] not in existing]
+    if additions:
+        if env and not env.endswith("\n"):
+            env += "\n"
+        env += "\n".join(additions) + "\n"
+        write_ftp(ftp, env_path, env.encode("utf-8"))
+        print("env.txt: anadido", ", ".join(a.split("=", 1)[0] for a in additions))
+
+    # Config de usuario con CRLF (UE3 no tolera LF).
+    cfg_dir = (
+        "/data/WinePS4/prefix/drive_c/users/ps4/Documents/"
+        "My Games/Alice Madness Returns/AliceGame/Config"
+    )
+    cfg_path = cfg_dir + "/AliceEngine.ini"
+    try:
+        ftp.mkd(cfg_dir)
+    except Exception:
+        pass
+    if os.path.exists(CFG_SOURCE):
+        data = open(CFG_SOURCE, "rb").read()
+        data = data.replace(b"bSmoothFrameRate=TRUE\r\n", b"bSmoothFrameRate=FALSE\r\n")
+        data = data.replace(b"MaxSmoothedFrameRate=31\r\n", b"MaxSmoothedFrameRate=60\r\n")
+        data = data.replace(b"MaxSmoothedFrameRate=31.000000\r\n", b"MaxSmoothedFrameRate=60.000000\r\n")
+        data = data.replace(b"MinDesiredFrameRate=35.000000\r\n", b"MinDesiredFrameRate=60.000000\r\n")
+        write_ftp(ftp, cfg_path, data)
+        print("AliceEngine.ini copiado (CRLF, sin ResX/ResY)")
+    else:
+        print("No se encontro la config original local; el juego creara una.")
+
+    # El d3d9.dll de Jk4Speed es un build para el Wine del port (framegen).
+    # Se aparta para que WinePS4 use su DXVK 3.1.1; se restaura con restore.
+    base = "/data/Alice/Game/Alice2/Binaries/Win32/"
+    if exists(ftp, base + "d3d9.dll"):
+        if not exists(ftp, base + "d3d9.dll.prospero"):
+            ftp.rename(base + "d3d9.dll", base + "d3d9.dll.prospero")
+            print("d3d9.dll apartado como d3d9.dll.prospero (usar restore para volver)")
+
+    ftp.quit()
+    print("Listo. Arranca un juego desde Files o reinicia WinePS4 para que run.txt se ejecute.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+================================================================================
+ARCHIVO: ~/alice/scripts/wineps4-alice-restore.py
+TAMANO: 726 bytes
+================================================================================
+#!/usr/bin/env python3
+# Devuelve el port al estado anterior: restaura d3d9.dll y limpia run.txt de WinePS4.
+from ftplib import FTP
+
+HOST = "<console-ip>"
+base = "/data/Alice/Game/Alice2/Binaries/Win32/"
+
+ftp = FTP()
+ftp.connect(HOST, 2121, timeout=30)
+ftp.login("anonymous", "")
+
+try:
+    ftp.size(base + "d3d9.dll.prospero")
+    try:
+        ftp.size(base + "d3d9.dll")
+    except Exception:
+        ftp.rename(base + "d3d9.dll.prospero", base + "d3d9.dll")
+        print("d3d9.dll restaurado")
+except Exception:
+    print("No habia d3d9.dll apartado; nada que restaurar")
+
+try:
+    ftp.delete("/data/WinePS4/run.txt")
+    print("run.txt de WinePS4 eliminado")
+except Exception:
+    print("run.txt no existia")
+
+ftp.quit()
+
+================================================================================
+ARCHIVO: ~/alice/scripts/upload-ps-prompt.sh
+TAMANO: 794 bytes
+================================================================================
+#!/usr/bin/env bash
+set -euo pipefail
+HOST=<console-ip>; PORT=2121
+ROOT="~/alice/out/ps-prompt-upload"
+python3 - "$HOST" "$PORT" "$ROOT" <<'PY'
+import os,sys
+from ftplib import FTP
+host,port,root=sys.argv[1],int(sys.argv[2]),sys.argv[3]
+f=FTP(); f.connect(host,port,timeout=30); f.login('anonymous','')
+f.cwd('/data/Alice/Game')
+for base,dirs,files in os.walk(root):
+    rel=os.path.relpath(base,root)
+    parts=[] if rel=='.' else rel.split('/')
+    for p in parts:
+        try: f.cwd(p)
+        except Exception: f.mkd(p); f.cwd(p)
+    for name in files:
+        local=os.path.join(base,name)
+        print('upload',os.path.relpath(local,root))
+        with open(local,'rb') as fp: f.storbinary('STOR '+name,fp,blocksize=131072)
+    for _ in parts: f.cwd('..')
+f.quit()
+PY
+

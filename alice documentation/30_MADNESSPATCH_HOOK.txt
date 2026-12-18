@@ -1,0 +1,155 @@
+MADNESSPATCH: PROXY dinput8_hook.dll — 08/12/2026
+=================================================
+
+CAUSA DEL c000007B
+------------------
+Con el timestamp del exe corregido, DllMain de MadnessPatch 4.0.7 ya no
+devuelve FALSE y llama a SystemHelper::LoadProxyLibrary() (helper.hpp:285):
+    1) LoadLibraryExW(<game dir>\dinput8_hook.dll, LOAD_WITH_ALTERED_SEARCH_PATH)
+    2) si no existe o no sirve, LoadLibraryExW(C:\windows\system32\dinput8.dll)
+En nuestra configuracion dinput8=n (y probamos n,b), el fallback de system32
+falla con STATUS_INVALID_IMAGE_FORMAT (c000007b) y el proceso muere a los 7-12 s.
+
+ProxySetup (dllmain.hpp:12) solo exige que el DLL cargado exporte
+DirectInput8Create. No exige GetdfDIJoystick ni los demas.
+
+DESPLIEGUE
+----------
+Se subio a /data/Alice/Game/Alice2/Binaries/Win32/dinput8_hook.dll:
+    copia de out/wineps4-extracted/wine/lib/wine/i386-windows/dinput8.dll
+    987136 bytes, sha256 123917e9e4896bcd868624c559b03b7cf359ecc4e4f97ea51b40b9602cc72ccb
+    exporta DirectInput8Create, DllCanUnloadNow, DllGetClassObject,
+    DllRegisterServer y DllUnregisterServer.
+
+Se volvio a poner el timestamp Steam en el exe (4 bytes en 0x14C):
+    7d8c68a0e9058c495d03caf530e240aefc94be62b5728a094f46846250ab39be
+    ts remoto verificado 0x4DC8887C.
+Backup del exe anterior en
+    logs/console/exe-timestamp-fix/AliceMadnessReturns.exe.before-hook-test
+
+dinput8.dll sigue siendo nuestro 4.0.7 con los dos parcheos PS3:
+    d006c4cd7b7cffbc8a146132214e8af9380aa5b9649c43a0245eed337b424fff
+
+REQUISITO
+---------
+Instalar heartbeat.pkg ANTES de lanzar, NO syncdebug: +sync genero 8,4 MB
+de log en 29 s y destruyo el rendimiento.
+
+QUE COMPROBAR
+-------------
+- Subtitulos escalados a 1080p.
+- Iconos PS3 en callouts y menues.
+- Pantalla de configuracion dentro del juego (antes aparecia vacia).
+- Que no aparezca c000007b en deep.log.
+
+REVERSION
+---------
+Borrar dinput8_hook.dll y restaurar el exe desde
+logs/console/exe-timestamp-fix/AliceMadnessReturns.exe.before-hook-test,
+o copiar AliceMadnessReturns.exe.pre-aesylum.
+
+INTENTO 3: PARCHEAR EL DLL EN VEZ DEL EXE (08/12/2026)
+------------------------------------------------------
+Con hook + timestamp en el exe volvio a dar c000007b a los 4,5 s
+(logs/console/crash-hook/deep.log). Ademas el log mostraba
+dll_overrides=d3d9=n,dinput8=n,b, es decir estaba instalado dinputnb.pkg y
+no heartbeat.pkg.
+
+Nuevo enfoque: NO tocar el exe. Se parchea la comparacion de timestamp
+dentro del propio dinput8.dll:
+    offset 0x714F0:  81 fa 7c 88 c8 4d  (cmp edx, 0x4DC8887C = Steam)
+    parche:          81 fa 4c 01 07 00  (cmp edx, 0x0007014C = exe del port)
+Asi DllMain reconoce el exe tal cual esta, sin cambiar ningun byte del PE.
+
+Script: scripts/patch-madnesspatch407-build.py (hash-check + --check).
+DLL final: out/dinput8-ps3all-ts/dinput8.dll
+sha256 05ad242d5afbe48dd5718b739ec3203c4a9608396670057e9c4b437ba194504e
+Verifica tambien CalloutIcons=PS3-fixed y MenuIcons=PS3-fixed.
+
+Estado remoto verificado:
+    dinput8.dll             05ad242d...  (con los 3 parcheos)
+    dinput8_hook.dll        123917e9...  (dinput8 nativo de Wine)
+    AliceMadnessReturns.exe 8fcf2981...  ts=0x0007014C, original
+
+REQUISITO: instalar heartbeat.pkg (winedebug=err+all), NO dinputnb ni
+syncdebug. Si vuelve a dar c000007b se descarta MadnessPatch definitivamente
+y se borra dinput8_hook.dll.
+
+INTENTO 4: AISLAR EL FIX QUE ROMPE (08/12/2026)
+----------------------------------------------
+Log logs/console/crash-dllbuild/deep.log: ya NO aparece c000007b, asi que el
+parcheo del timestamp en el DLL funciono y DllMain acepta el exe. Error nuevo:
+
+    D 6.222088 WINE 0024:err:virtual:map_file_into_view unaligned shared
+      mapping 1581000-1582000 not supported (view=0x180002d vprot=0x23)
+
+El proceso muere a los 14,7 s y d3d9.log queda en 0 bytes. Es decir MadnessPatch
+llega a Init() y algun fix (o el hook) hace un mapeo que Wine PS4 no soporta.
+Ojo: el log seguia con dll_overrides=d3d9=n,dinput8=n,b (dinputnb.pkg).
+
+Para aislar: se puse TODOS los fixes a 0 en MadnessPatch.ini salvo
+    FontScaling = 1
+    MaxFPS = 60
+    ShowProfileCreation = 1
+    UsePS3ControllerIcons = 2
+Backup: logs/console/mp-minimal/MadnessPatch.ini.before-minimal
+Si arranca con subtitulos escalados, el culpable era uno de los fixes
+desactivados y se pueden ir encendiendo de uno en uno. Si sigue muriendo, el
+problema es el proxy/hook y se cierra el tema.
+
+CONCLUSION FINAL (08/12/2026)
+-----------------------------
+Con TODOS los fixes a 0 salvo FontScaling, el error fue identico:
+    err:virtual:map_file_into_view unaligned shared mapping 1581000-1582000
+Muere a los 13,5 s, d3d9.log en 0 bytes. No es un fix concreto: es la ruta
+del proxy/hook o los hooks incondicionales de Init(), incompatibles con este
+Wine PS4. Se cierra MadnessPatch: no es activable aqui.
+
+Estado restaurado en consola:
+    dinput8.dll               d006c4cd...  (4.0.7 con los 2 parcheos PS3)
+    dinput8_hook.dll          BORRADO
+    MadnessPatch.ini          d7bfd1bf...  (valores documentados, AtomicSaves=1)
+    AliceMadnessReturns.exe   8fcf2981...  (original, ts 0x0007014C)
+Recomendado: instalar heartbeat.pkg (dll_overrides d3d9=n,dinput8=n) para
+volver al estado de log normal.
+
+Subtitulos pequenos e iconos siguen sin solucion: habria que parchear el
+juego directamente, sin MadnessPatch.
+
+INTENTO 5: HOOK WINDOWS REAL (08/12/2026)
+------------------------------------------
+El hook anterior era el dinput8 builtin de Wine cargado como nativo; eso
+podia ser lo que disparaba "unaligned shared mapping". Se sustituye por un
+dinput8.dll real de Windows tomado de Jk4Speed:
+    runtime/Jk4Speed-1.11-gp4/jk4speed-files/dinput8.dll
+    8834752 bytes, sha256 63b465dbc1bf9c5ab4e33c3c...
+    exporta DirectInput8Create, DllCanUnloadNow y DllGetClassObject.
+Verificado en la consola como dinput8_hook.dll.
+
+Se mantiene:
+    dinput8.dll              d006c4cd...  (3 parcheos, build reconocido)
+    AliceMadnessReturns.exe  8fcf2981...  (original)
+    MadnessPatch.ini         d7bfd1bf...  (valores documentados, todos los fixes)
+
+Si arranca, MadnessPatch queda activo con subtitulos y menu PC. Si vuelve el
+"unaligned shared mapping", el problema son los hooks incondicionales de
+Init() y no el proxy.
+
+RESET A BASE LIMPIA (08/12/2026)
+--------------------------------
+Tras el error con el hook de Jk4Speed se pidio empezar de cero. Backup completo
+en logs/console/reset-clean-20261208/ (dlls, ini y saves).
+
+Estado restaurado:
+    dinput8_hook.dll          BORRADO
+    dinput8.dll               d006c4cd...  (4.0.7 + 2 parcheos PS3, sin parcheo de build)
+    MadnessPatch.ini          d7bfd1bf...  (valores documentados)
+    AliceMadnessReturns.exe   8fcf2981...  (original, ts 0x0007014C)
+    d3d9.dll                  08cab072...  (JkPro, 60 fps, NO tocado)
+    dxvk.conf                 sin cambios (receta JkPro)
+    CheckPoint/Alice1..3      plantilla 0% de out/profile-upload
+    PC_ProfileList.sav        77 bytes con ALICE1/2/3
+
+MadnessPatch queda inactivo en esta base: subtitulos pequenos y menu de video
+dentro del juego limitado a gamma. Es el estado estable anterior.
+Pkg recomendado: heartbeat.pkg (log normal, d3d9=n,dinput8=n).

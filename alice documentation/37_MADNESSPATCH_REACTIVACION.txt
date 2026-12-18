@@ -1,0 +1,288 @@
+MADNESSPATCH: INVESTIGACION EXHAUSTIVA + PLAN DE REACTIVACION — 09/12/2026
+=========================================================================
+
+ESTADO ACTUAL EN CONSOLA (verificado por FTP <console-ip>)
+-----------------------------------------------------------
+  dinput8.dll              1699328 B  sha 09d61977ac79862abefcc4371fe1025dac7e5789fe5f65016bb0ae2bb2a4d71b  (4.0.7 PRISTINO, sin parcheos: revertido en el reset)
+  dinput8_hook.dll         AUSENTE
+  MadnessPatch.ini         10155 B
+  AliceMadnessReturns.exe  17197944 B (timestamp 0x0007014C, original)
+  d3d9.dll                 6839061 B (cliente JkPro 08cab072)
+  dll_overrides (perf13)   d3d9=n,dinput8=n,b
+
+QUE ES MADNESSPATCH (repo Wemino/MadnessPatch, local)
+-----------------------------------------------------
+- Inyeccion por proxy: se llama dinput8.dll. DllMain:
+  1. Lee TimeDateStamp del exe -> build (CD 0x4D9DA4C5 / Steam 0x4DC8887C /
+     EA 0x4DC89913 / Current 0x4DAC7482). Otro valor -> MessageBox y FALSE.
+     Nuestro exe: 0x0007014C (repack) -> NO reconocido.
+  2. Addresses::SetBuild(build) -> sin build, GetAddress()=0 y callan TODOS
+     los fixes por direccion (FontScaling, FixHighFPS*, MaxFPS, etc).
+  3. Si build=Steam y entrypoint==0x1021EFF: salta MFortress_Steam.
+  4. LoadProxyLibrary(): busca <gamedir>\dinput8_hook.dll, si no
+     C:\windows\system32\dinput8.dll. ProxySetup solo exige DirectInput8Create.
+  5. Hook CreateMutexW("UnrealEngine3_3") -> cuando el motor crea ese mutex,
+     corre Init() UNA vez (DRM ya descifrado).
+- Init() corre SIEMPRE estas llamadas (la mayoria se gatean dentro por su
+  flag de INI, pero se ejecutan igual):
+  ApplyFixHighFPSHairPhysics/Cloth/Projectile/PhysX/Movements/Camera/
+  Loading, ApplyCrashFixes, ApplyFixMissingMusic, ApplyFixInputBinding,
+  ApplyFixKeyCommands, ApplyFixWindowHandling, ApplyThreadPoolClamp,
+  ApplyAtomicSaves, ApplyXAudio2Upgrade, ApplyFixMorphTargets,
+  ApplyFixCharacterLighting, ApplyFixMSAAFog, ApplyFixSlowLoading,
+  ApplyFixStuckKeys, ApplyFixFadeToBlack, ApplyFixMapProperties,
+  ApplyFixHatterElevator, ApplyIntroSkip, ApplyWarnAlice1InstallFolder,
+  ApplyAchievementSupport, ApplyGameLanguage, ApplyExportFiles,
+  ApplyModFiles, ApplyFontScaling, ApplyAutoResolution,
+  ApplyBorderlessFullscreen, ApplyUseWindowed, ApplyDPIAware,
+  ApplyUseSDLControllerInput, ApplyImprovedTextureStreaming,
+  ApplyTrilinearFiltering, ApplyDisableBackgroundLevelStreaming,
+  ApplyImprovedBinkVideo, ApplyFixAspectRatio, ApplyForceMSAA,
+  ApplySupersampling, ApplyMenuScripts, ApplyAdaptivePhysXMemory,
+  ApplyResolutionHook, ApplyGetPointerHook, ApplyProcessEventHook,
+  ApplyMainLoopHooks, ApplyASILoader.
+  SIN gate de config (corren aunque pongas todo a 0):
+  ApplyProcessEventHook (hook en Addr::ProcessEvent),
+  ApplyMainLoopHooks (hook en Addr::EngineTick),
+  y los Apply* de fixes miran su flag DENTRO, pero el cuerpo de Init()
+  (ReadConfig, FixIniBindings si FixInputBinding, CrashHandler si
+  EnableCrashHandler) corre siempre si esos flags estan a 1.
+
+POR QUE MURIO EN LOS 4 INTENTOS ANTERIORES (docs 28/30)
+-------------------------------------------------------
+Intento 1 (timestamp en exe + dinput8=n):
+  LoadProxyLibrary cae a system32\dinput8.dll builtin con override n ->
+  STATUS_INVALID_IMAGE_FORMAT (c000007b) a los 7.7 s.
+Intento 2 (dinput8=n,b): mismo c000007b.
+Intento 3 (timestamp en DLL, exe intacto):
+  DllMain acepta el build, Init() corre, y muere:
+    err:virtual:map_file_into_view unaligned shared mapping
+        1581000-1582000 not supported (view=0x180002d vprot=0x23)
+  a los 14.7 s, d3d9.log en 0 bytes.
+Intento 4 (todos los fixes a 0 salvo FontScaling/MaxFPS):
+  MISMO error de mapeo. Conclusión registrada: no es un fix concreto,
+  es la ruta proxy/hook o los hooks incondicionales de Init().
+Intento 5 (hook real de Windows de Jk4Speed en vez del builtin):
+  tambien fallo (reset a base limpia despues).
+
+REVISION CON REA (dinput8.dll prístino 09d61977, 4264 procedimientos)
+---------------------------------------------------------------------
+- Secciones: .text 0x10001000 (852 KB), .rdata, .data, .rsrc, .reloc.
+  Ninguna seccion "shared" exotica tipo .mydata: el mapeo problematico
+  NO viene de una seccion del propio DLL, sino de la carga del DLL
+  proxy completo (Wine mapea PE sections shared) o de safetyhook
+  creando trampolines (VirtualAlloc + copia de codigo) sobre paginas
+  del exe que a su vez estan en secciones shared no alineadas a 16 KiB
+  de host (PS4/PS5 usan paginas de 16 KiB, el PE espera 4 KiB).
+- safetyhook::create_mid / HookHelper::CreateHook escriben trampolines
+  en memoria del proceso. Si el sitio del hook cae en una seccion PE
+  mapeada shared sin alineacion de host, mprotect/MapView revienta con
+  el error de arriba. Eso explica por que da igual que fixes pongas a 0:
+  ApplyProcessEventHook y ApplyMainLoopHooks NO tienen gate, y
+  safetyhook se inicializa igual.
+- Imports del DLL: KERNEL32 (VirtualAlloc), USER32, GDI32, ole32,
+  MSVCP140, SHLWAPI, d3d9, dbghelp, VCRUNTIME140, api-ms-win-crt-*,
+  WINMM. Cargables en Wine (salvo el mapeo de arriba).
+
+EL PARCHE 0602 YA ESTA EN NUESTRO RUNTIME PERO NO CUBRE ESTE CASO
+-----------------------------------------------------------------
+repos/upstream/prospero-win-*/wine/patches/0602-ntdll-map-unaligned-
+shared-sections-private.patch: si map_file_into_view falla con
+STATUS_INVALID_PARAMETER por desalineacion, mapea copia privada y
+loguea ERR "%s shared section %.8s is not host page aligned".
+Confirmado en el ntdll.prx del stage (strings presentes).
+PERO: el error de los intentos 3-4 es en map_file_into_view durante la
+carga de una IMAGEN (view=0x180002d), no en la seccion shared de una
+DLL ya cargada. 0602 cubre secciones shared de imagenes; el fallo de
+MadnessPatch ocurre al mapear el propio DLL proxy / al escribir
+trampolines de safetyhook. Por eso sigue muriendo con 0602 dentro.
+
+PLAN DE REACTIVACION (orden, una variable por paso)
+---------------------------------------------------
+FASE 0 — Preparar sin tocar el exe (reversible en 1 min):
+  a) dinput8.dll = 05ad242d (4.0.7 + 2 parcheos PS3 + parche de build
+     en el DLL: cmp edx,0x4DC8887C -> cmp edx,0x0007014C). Ya existe:
+     out/dinput8-ps3all-ts/dinput8.dll. El exe NO se toca.
+  b) dinput8_hook.dll = copia REAL de Windows (Jk4Speed, 63b465db,
+     8834752 B). Ya existe en runtime/Jk4Speed-1.11-gp4/jk4speed-files/.
+     (El builtin de Wine como "nativo" tambien fallo: intento 3.)
+  c) overrides: d3d9=n,dinput8=n,b (perf13 ya lo lleva tras el reset?
+     hoy perf13 aun dice dinput8=n,b del intento 2; verificar).
+  d) INI: solo lo imprescindible al primer arranque para AISLAR:
+     FontScaling=1, MaxFPS=60, ShowProfileCreation=1,
+     UsePS3ControllerIcons=2, y TODO lo demas a 0, incluidos:
+     EnableCrashHandler=0, AchievementSupport=0, FixInputBinding=0
+     (evita FixIniBindings en Init), UpgradeToXAudio29=0.
+  e) Instalar un pkg con dll_overrides correcto y winedebug=err+all
+     SOLO para esta prueba (luego se vuelve a -all).
+
+FASE 1 — Aislar el mapeo (si vuelve el "unaligned shared mapping"):
+  - Comparar que DLL dispara el error (el log de Wine nombra el view;
+    con +loaddll se ve que imagen estaba cargando).
+  - Si es el proxy: probar hook = builtin de Wine PERO con
+    dll_overrides sin forzar n para dinput8_hook (Wine lo trata como
+    DLL normal del directorio; el fallo de intento 3 era con n,b:
+    probar solo n para el MadnessPatch y nada para el hook).
+  - Si son los trampolines de safetyhook: compilar MadnessPatch sin
+    safetyhook inline (usar CreateHook clasico con VirtualProtect +
+    trampoline en heap privado alineado) o desactivar
+    ApplyProcessEventHook/ApplyMainLoopHooks por parcheo de 1 byte
+    (ret temprano) en el DLL y activarlos de uno en uno.
+  - Alternativa sin proxy: cargar MadnessPatch como .asi via
+    Ultimate ASI Loader si el exe lo soporta (IsUALPresent): en ese
+    camino LoadProxyLibrary se salta entera.
+
+FASE 2 — Encender fixes de rendimiento (uno por sesion, midiendo):
+  1. MaxFPS=60 + FixHighFPS* (el desbloqueo de verdad: motor a 60
+     con fisica/camara corregidas). Sin esto, 60 es duplicado.
+  2. CrashFixes=1 (cargas infinitas a >30fps en transiciones).
+  3. FixSlowLoading=1 (video de carga no se traba) + FixHighFPSLoading.
+  4. DisableBackgroundLevelStreaming=1 SOLO si los tirones de entrada
+     a zona persisten (alarga cargas; doc 23).
+  5. ImprovedTextureStreaming=1 si aparece pop-in con PoolSize 256.
+  6. ApplyThreadPoolClamp / MaxPoolThreads=4 (menos hilos del pool
+     UE3 compitiendo en 7 nucleos Jaguar).
+
+FASE 3 — Verificacion (misma que doc 22, bien hecha):
+  - Bajar d3d9.log Y deep.log EN PARTIDA (sin salir; el log de DXVK
+    se trunca al crear dispositivo en el reinicio del title).
+  - fps_tenths de HUD271 con frames UNICOS (no presents): ahi se ve
+    si el motor va de verdad a 60 o sigue a 30 duplicado.
+  - Stalls en partida (t>90) = 0 tras la carga.
+
+NUEVAS PALANCAS DE CPU QUE SALEN DE ESTA INVESTIGACION
+------------------------------------------------------
+1. MaxFPS=60 del propio MadnessPatch (motor a 60 de verdad, con
+   fixes). Es LA palanca: hoy el motor va a 30 y todo lo demas
+   (tope 60, vsync) solo duplica.
+2. ThreadPoolClamp del parche (MaxPoolThreads=4): el pool de UE3 por
+   defecto abre hilos que en 7 nucleos Jaguar compiten con el render.
+3. CrashFixes a >30fps: las transiciones de mapa son donde el juego
+   se congela tambien en PC sin parche (doc 26/PCGamingWiki).
+4. DisableBackgroundLevelStreaming ( Melt ): menos streaming en
+   caliente = menos tirones, a cambio de cargas mas largas.
+5. ImprovedTextureStreaming + PoolSize 256: menos thrash, menos
+   tirones al entrar en zona (el tramo de 30 fps de 60 s de doc 20
+   era compilacion de shaders + streaming).
+6. Si el proxy sigue muriendo: parchear el exe directamente con los
+   4-6 fixes minimos (MaxFPS site + FontScaling site) usando las
+   direcciones de Addresses::SetBuild ya conocidas del repo, sin
+   cargar el DLL entero. Es el camino que doc 30 dejo abierto.
+
+FASE 0 DESPLEGADA (09/12/2026)
+------------------------------
+Backups en logs/console/mp-phase0-backup/ (*.before-phase0):
+  dinput8.dll 09d61977.., MadnessPatch.ini d7bfd1bf.., exe 45431c08..
+Subido a /data/Alice/Game/Alice2/Binaries/Win32/:
+  dinput8.dll      05ad242d (4.0.7 + PS3 x2 + build parcheado en DLL)
+  dinput8_hook.dll 63b465db (real Windows de Jk4Speed, 8834752 B)
+  MadnessPatch.ini b8040c32 (aislamiento: FontScaling=1, MaxFPS=60,
+                    ShowProfileCreation=1, UsePS3=2, UseSDL=1,
+                    InvertShoulder=1, EnableIcons=1, UnlockDLC=1;
+                    resto de fixes a 0, EnableCrashHandler=0,
+                    FixInputBinding=0, MaxPoolThreads=-1)
+  exe SIN TOCAR (17197944 B).
+Pendiente de resultado del usuario al lanzar.
+
+FASE 0: RESULTADO (CE-34878, diagnosticado — 09/12/2026)
+----------------------------------------------------------
+Log: logs/console/phase0-crash/deep.log (19391 B, d3d9.log 0 B)
+Secuencia:
+  t=11.6 map_image_into_view_impl exe: seccion .shr no alineada ->
+       fallback 0602 OK ("mapping a private copy"). NO es el killer.
+  t=13.2 idem awc.org .data. -> fallback OK.
+  t=15.0 EXCEPCION c0000005 (write) en eip=0x101878a, fault 0x101793c:
+       PW_EXCEPTION32 eip=0101878a esp=01a5ef1c
+       pc-page eip: base 01018000 protect=0x20 (READONLY) type=MEM_IMAGE
+       fault-page base=01017000 protect=0x20
+       pc-bytes: 8b0a2c89 832e8929  -> mov ecx,[edx]; mov [esi],ecx
+       esi=0x101794c (objeto en .rdata), edx=0x8103a94c (fuente)
+       vtable leida: 18788906 refs=118b0e8b (bytes de codigo, no tabla)
+  t=18.3 guest processes ended -> CE-34878 en pantalla.
+LECTURA: el PC que ejecuta y la pagina que escribe estan en .rdata
+(RVA 0x1878a y 0x1793c sobre base 0x10000000). Ninguna de las 3926
+funciones del DLL (todas en .text 0x10001000-0x100d1000) vive ahi:
+es codigo/trampolin ESCRITO EN MEMORIA por safetyhook sobre la
+propia imagen, o un objeto releido como codigo. La escritura va a
+una pagina marcada READONLY (0x20) por el loader de WinePS4 para
+.rdata: el loader respeta el PE (.data chars=0xc0000040 es RW;
+.rdata 0x40000040 es RO), y el codigo de MadnessPatch escribe en
+.rdata asumiendo RW de Windows. En WinePS4 (paginas host 16 KiB) esa
+pagina queda RO y revienta en el primer hook de Init().
+NO es el proxy (el hook real cargo: sin el, intento 1 daba c000007b
+en la carga del exe; aqui el exe arranco y llego a t=15 dentro del
+juego) ni el mapeo de imagenes (0602 cubrio .shr/.data. al vuelo).
+ES safetyhook escribiendo trampolines/objetos en .rdata readonly.
+
+VIAS DE ARREGLO (sin recompilar Wine todavia):
+A) Parchear .rdata del DLL a RW en el PE (chars 0x40000040 ->
+   0xC0000040 como .data): el loader lo mapea RW y safetyhook puede
+   escribir. Riesgo: comparte pagina con .text? No: .rdata empieza
+   en 0xd1000, pagina propia. Es UN cambio de 4 bytes + rehash.
+   Probar primero (mas barato que recompilar nada).
+B) Si A no basta (trampolin en pagina del EXE shared): desactivar
+   los hooks sin gate (ApplyProcessEventHook/ApplyMainLoopHooks)
+   con ret temprano (1 byte) y aislar cual trampolin escribe en RO.
+C) Ultimo recurso: recompilar MadnessPatch con safetyhook en modo
+   "trampoline en heap privado" (VirtualAlloc RWX propio) en vez de
+   mid-hook sobre la imagen. Requiere toolchain MSVC/MinGW que hoy
+   no tenemos en la maquina (doc: sin mingw).
+
+PASO A DESPLEGADO (09/12/2026)
+------------------------------
+dinput8.dll: offset de Characteristics de .rdata 0x40000040 -> 0xC0000040
+(MEM_WRITE). Nuevo sha 27cc2c3e8659032431564f5ab84071418f62da30b1974520e89d239abe1bc52d,
+subido y verificado en consola. Sin tocar exe/hook/INI.
+Si sigue el CE-34878 con el fault movido a otra pagina: paso B
+(ret temprano en ApplyProcessEventHook/ApplyMainLoopHooks).
+
+FASE 0 CERRADA: NO SE PUEDE SIN RECOMPILAR WINE (loader)
+---------------------------------------------------------
+Paso A (.rdata RW en el DLL) no movio el fault: sigue en
+eip 0x101878a -> write 0x101793c, protect 0x20.
+RVA reales (base exe 0x400000): codigo 0xC1878A en .text del exe;
+destino 0xC1793C en el HUECO entre .textidx (fin 0xDA8CC1) y CONST
+(0xDA9000): pagina sin seccion que el loader de WinePS4 mapea RO.
+El motor escribe su BSS ahi; sin MadnessPatch esa ruta no se toca
+en 61 sesiones. El loader (parche en ntdll) es el arreglo honesto;
+sin mingw no se recompila. Se revierte a base limpia.
+Solo queda, sin DLL: bUseBackgroundLevelStreaming=False (perf14),
+la recomendacion de MadnessPatch replicada por INI.
+
+DIAGNOSTICO REA DEL FAULT (exe 45431c08, Ghidra): FUN_00c185c0
+----------------------------------------------------------------
+PC 0x101878a (RVA 0xC1878A) cae en FUN_00c185c0 (0xC185C0-0xC18811),
+funcion de RENDERIZADO de vertices Nx (string "Bad NxRenderVertexFormat",
+cadena en 0x132C3F4 referenciada en 0xC187A2): copia formatos de
+vertice con loops segun *(in_ECX+0x134) (5,6,7,8) y escribe en el
+buffer destino puVar3. Callers: FUN_00c18ac0 (streaming por objeto,
+setea DAT_0142f510=stride y limpia flag) y FUN_00c1a700 (loop 0..10
+de streams). El destino del fault (0x101793C, RVA 0xC1793C) esta en el
+HUECO entre .textidx (fin RVA 0xDA8CC1) y CONST (0xDA9000): NO es una
+seccion del exe, es la pagina que el loader rellena entre secciones.
+Es decir: el buffer de vertices que el motor prepara cae, con
+MadnessPatch activo, en esa pagina RO (0x20) en vez de en su heap.
+Sospecha fuerte: un hook de MadnessPatch (ProcessEvent/EngineTick o
+de render) altera el stride/alineacion (DAT_0142f510) o el orden de
+inicializacion, y el buffer se alinea mal. Sin parche, nunca faulta
+en 61 sesiones. El arreglo honesto sigue siendo en el loader
+(hueco escribible) o desactivar el hook concreto que desplaza el
+buffer. El Paso A (.rdata RW del DLL) era sobre el DLL equivocado:
+el fault es en el EXE, no en dinput8.dll.
+
+PERF15/PERF16: FORZADO TOTAL + TEXTURAS (09/12/2026)
+-----------------------------------------------------
+Diagnostico en vivo: el store tenia el tier, el prefijo NO (pool 140,
+sombras on): el motor reescribia el prefijo al arrancar y el save
+periodico copiaba ese archivo al store pisando el tier.
+perf15: save ya no copia prefijo->store incondicional; repina ambos
+en disco en cada guardado. PRX ea4473ed...
+perf16 (PRX 77b289b25329870e283c94be...): refuerzo en restore justo
+antes de cargar Wine (alice_force_video+ue3_tweaks en el prefijo),
+PoolSize 256->224, y pasada alice_replace_bytes LODBias=0->LODBias=1
+en todos los grupos TEXTUREGROUP_* (menos trabajo de streaming y de
+subida de texturas; se nota en nitidez lejana). Paridad de buffers
+verificada (27 pasadas, ultima en a[]).
+OJO builds: el primer perf16 subido era perf15 renombrado (un patron
+de edicion fallo a mitad). Corregido, recompilado y resubido;
+verificar SIEMPRE PoolSize/LODBias en el PRX antes de subir.

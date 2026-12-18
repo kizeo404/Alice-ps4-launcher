@@ -1,0 +1,58 @@
+REINSTALACION LIMPIA DE /data/Alice — 08/12/2026
+================================================
+
+Se borro /data/Alice por completo y se volvio a subir la copia PC original
+desde "Alice Madness Returns FULL GAME PC/Game" (2875 archivos, ~9 GB).
+Script: scripts/fresh-game-install.py (modo --resume tras una interrupcion).
+Log: logs/fresh-game-install-resume.log
+
+Fuente: ~/alice/Alice Madness Returns FULL GAME PC/Game
+Preservados antes del borrado en logs/console/fresh-game-preserved/:
+    gamecontrollerdb.txt (586 bytes), dxn_arm.txt (7 bytes "oneshot")
+Backup de la configuracion/saves anteriores en
+    logs/console/reset-clean-20261208/
+
+ARCHIVOS CLAVE VERIFICADOS EN LA CONSOLA
+----------------------------------------
+Ruta: /data/Alice/Game/Alice2/Binaries/Win32/
+
+    AliceMadnessReturns.exe  17197944  sha 45431c081a0dc6d21514...
+        es la copia PC original; coincide con direct_game_sha256 del launcher
+    d3d9.dll                  6839061  sha 08cab072514f9e481a56...
+        cliente JkPro, 60 fps reales, sin framegen
+    dinput8.dll               1699328  sha 09d61977ac79862abe...
+        MadnessPatch 4.0.7 pristino (sin parcheos); queda inactivo
+    MadnessPatch.ini            10155  sha d7bfd1bfbdee329491...
+    dxvk.conf                    220   sha 914cd875a79f33e05...
+        receta JkPro: maxFrameRate=60, presentInterval=1, 512 MiB,
+        forceSwapchainMSAA=0, 6 compiler threads
+    gamecontrollerdb.txt          586  (type:ps4, preservado)
+    dxn_arm.txt                     7  ("oneshot")
+
+Estructura: /data/Alice/Game/Alice2/AliceGame/CookedPC con 25 entradas y
+Binaries/Win32 con 29 entradas.
+
+EL LAUNCHER NO SE CAMBIO
+------------------------
+En /data/pkg estan dinputnb, heartbeat y syncdebug. Conviene instalar
+heartbeat.pkg (PRX 5c324ba2395ee5a6adb8f2cd40c1288113f67792991ff269cf84998f49369f58):
+winedebug normal err+all y heartbeat con cpu_d/d3d9_age/stall. El PRX
+559af055... es syncdebug (+sync,+thread) y genero 8,4 MB de log en 29 s.
+
+El perfil del launcher lleva:
+    dll_overrides = d3d9=n,dinput8=n
+    winedebug = err+all,+sync,+thread
+    PW_SYNC_SPIN_US=200
+    DXVK_PS4_NATIVE_SERVER_CPU=38
+    heartbeat con cpu_d/d3d9_age/stall y PW_GAME_STALL
+
+Ahora que el exe vuelve a ser el esperado (45431c08), el state del game check
+deberia pasar a OK. Comprobar en el primer arranque.
+
+PENDIENTE
+---------
+1. Arranque basico: que el juego abra con esta base limpia.
+2. A/B: quitar PW_SYNC_SPIN_US=200 (default 50) y DXVK_PS4_NATIVE_SERVER_CPU=38,
+   y probar DXVK_PS4_NET_CACHE=3, valores del port MKKE que corre a 60 estable.
+3. Solo despues, volver a inyectar los parcheos PS3 y MadnessPatch.
+4. Probar el port nuevo de Mortal Kombat MKKE00001 cuando lo traiga el usuario.

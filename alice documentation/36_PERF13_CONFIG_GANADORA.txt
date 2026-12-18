@@ -1,0 +1,222 @@
+PERF13: CONFIGURACION GANADORA (DECISION FINAL) — 09/12/2026
+================================================================
+
+DECISION (tomas el mando): se queda la receta que mejor rindio en las
+61 sesiones medidas, no la ultima probada. Fuentes: docs 06, 18, 21,
+33-35 y logs/console/{perf-threads6,native-run,sync0-run,perf2-run,
+freeze-perf12-final}.
+
+POR QUE
+-------
+- perf-threads6: media HUD271 57.3 fps, 517/600 ventanas >=59 fps.
+  Receta: cliente JkPro 08cab072 + dxvknative enc17 86e62a08 (los que
+  ya estan en el stage), familia NATIVE_* completa, DXVK_FRAME_RATE=60,
+  conf con 6 hilos de compilacion, winedebug=err+all, sin guard.
+- native-run: 59.1 fps de media (50/53 ventanas >=59), misma receta.
+- perf2 (1470 s sin freezes): FIFO + SYNC_SHARED=0, sin guard, sin
+  repinar INI en caliente. La estabilidad viene de ahi.
+- perf12 (123 s en parones encadenados): guard ON + repinar INI cada
+  5 s. Ambas cosas nuevas correlacionan con la degradacion. Fuera.
+
+RECETA PERF13 (PRX f0aa84cba8df297589e50af3ce3a3e0b6934a804b6c4ddeeb0353f147384ee72)
+-------------------------------------------------------------------------------------
+Runtime (el de JkPro, sin cambios):
+  cliente d3d9.dll      08cab072514f9e... (en la carpeta del juego, 6839061 B)
+  dxvknative.prx        86e62a08a2a88ee6 (enc17, en el stage)
+  resto de sce_module:  JkFlow 1.00 (ntdll 1b06ca72, libvulkan Mesa 26.3...)
+Perfil del titulo:
+  env = DXVK_FRAME_RATE=60
+  env = WINE_PS5_SYNC_SHARED=0        (backend compartido apagado)
+  env = PW_SEVENTH_CORE=1             (no-op medido: was=0x7f; inofensivo)
+  env = PW_PS4_FORCE_EXEC=0
+  env = DXVK_PS4_NATIVE=menu
+  env = DXVK_PS4_NATIVE_ONLY=1
+  env = DXVK_PS4_NATIVE_ENC_WORKER=1, FX_WORKER=1, PRESENT_ASYNC=1,
+        ENC_SPLIT=2, FX_DEDUPE=1, FX_BATCH=1, PIN_STAMP=1,
+        FX_LITE=1, FX_BRACKET_LITE=1
+  env = SDL_LOGGING=input=debug, DXVK_LOG_LEVEL=info,
+        DXVK_LOG_PATH, DXVK_STATE_CACHE=1, DXVK_STATE_CACHE_PATH,
+        DXVK_PS4_FPS_LOG=1, PW_NATIVE_ALERT_UMTX=1, PW_SERVER_PRIO=699,
+        DXVK_PS4_RACE_LOCK=0
+  winedebug = err+all                 (HUD271 escribia con esto)
+  thread_scheduling = false           (RR de 0882: caidas a 2 fps)
+  fast_clock = true, cpu = native
+dxvk.conf forzado (alice_dxvk_conf):
+  d3d9.maxFrameLatency = 1
+  d3d9.maxFrameRate = 60
+  d3d9.presentInterval = 1   (la opcion FPS 30/60 lo reescribe al arrancar)
+  d3d9.memoryTrackTest = True
+  dxvk.numCompilerThreads = 6
+  d3d9.forceSwapchainMSAA = 0        (blindaje AA, doc 16)
+INI UE3 (forzado AL ARRANCAR, prefijo+store; en partida solo store):
+  ResX=1920 ResY=1080 (x2), MaxMultisamples=1, bForceNoMovies=TRUE
+  PoolSize=256, MinTimeToGuaranteeMinMipCount=2,
+  MaxTimeToGuaranteeMinMipCount=12, MaxPhysicsSubsteps=3,
+  MaxActiveDecals=50, ApexDestruction* 50/150, DebrisLifetime=30.0
+  DynamicShadows=False, bAllowWholeSceneDominantShadows=False,
+  MaxShadowResolution=256, MaxWhole...Resolution=1024,
+  ShadowTexelsPerPixel=1.0, UnbatchedDecals=False,
+  DecalCullDistanceScale=0.6, SkeletalMeshLODBias=2, ParticleLODBias=2,
+  DetailMode=1, UseHighQualityBloom=False, MaxAnisotropy=8,
+  DynamicDecals=False, StaticDecals=False, LightEnvironmentShadows=False
+FUERA (retirado y por que):
+  - Starvation guard (pw_guard.c fuera del enlace): parones encadenados.
+  - Repinar prefijo cada 5 s: escritura bajo el motor en caliente.
+  - WINE_PS5_SYNC_SHARED=1 (default 0888): espera perdida (doc 33).
+  - SCHED_RR (0882): caidas a 2 fps + freeze 257 s (perf1).
+  - DXVK_FRAME_RATE como limite 30: contador a 27-28 (addenda 7).
+  - Sin familia NATIVE_* (perf4): fue una mejora transitoria, pero la
+    receta medida a 57-59 fps es CON la familia (threads6/native-run).
+
+OPCION FPS EN LAUNCHER (se conserva): fila Fps 60/30 bajo Show FPS,
+solo 30/60, limite por presentInterval escrito en dxvk.conf al
+arrancar (addendas 7-8). Contador in-game = presents (engana a
+intervalo 2); la verdad es BLUR_HUD271 bajado EN PARTIDA (el log de
+DXVK se trunca al reiniciar el title, doc 22).
+
+PRUEBA DE ACEPTACION
+--------------------
+1. Instalar perf13. Jugar 20 min en la zona de los parones.
+2. Sin salir, decir "mira el log": deben aparecer lineas BLUR_HUD271
+   en el d3d9.log y stalls solo de carga en deep.log.
+3. Criterio de exito: 0 parones >5 s tras la carga, media HUD271 >=55.
+
+En /data/pkg: perf11, perf12, perf13 (perf10 borrado).
+
+ADDENDA — PERF13 TAMBIEN SE CONGELA, PERO A 30 (09/12/2026)
+-----------------------------------------------------------
+Sesion freeze-perf13 (capturada en vivo, sin salir):
+- fps_limit=30 (el usuario tenia 30 guardado de perf10), intervalo 2.
+- Paron ABIERTO desde t=405.1 (20+ s en la captura), cpu_d~1800,
+  audio avanzando, mismo patron de hilos bloqueados.
+- Guard raises=0 (el guard ya no esta: correcto).
+LECTURA: el race de base NO depende del guard ni del repinado. Perf13
+a intervalo 2 reproduce el freeze; queda por probar perf13 a 60
+(intervalo 1, como threads6/native-run medidos) antes de concluir.
+Ademas threads6 llevaba DXVK_FRAME_RATE=60 en el PERFIL (env), que
+perf13 no pone (solo maxFrameRate en conf): otra diferencia a aislar.
+Siguiente: perf14 = perf13 + env DXVK_FRAME_RATE=60 y opcion FPS solo
+informativa (multa el conf solo si eligen 30 explicitamente).
+
+ADDENDA 2 — EL PARON DE PERF13 RECUPERO SOLO (34.8 s) (09/12/2026)
+-------------------------------------------------------------------
+La sesion freeze-perf13 cerro el paron abierto:
+  405.1 -> 439.9 (34.8 s)  recuperado solo
+  451.1 -> 459.3 (8.2 s)
+Ultima muestra t=473.6 stall=0 cpu_d=2738 (jugando).
+El usuario confirma en pantalla que volvio a funcionar.
+Interpretacion: la espera perdida de esta stack se resuelve sola
+(~35 s), a diferencia del freeze de 193 s de early60 (SYNC_SHARED on).
+Queda por aislar intervalo 2 (30) vs receta ganadora a 60.
+
+CIERRE FINAL — PERF16 VA PERFECTO (10/12/2026)
+---------------------------------------------
+El usuario confirma jugando: "el juego ahora va perfecto".
+Log final-check (perf16, fps_limit=30 guardado por el usuario):
+  stalls: solo 30.9 s de carga inicial (t=30.9->61.9). Ningun paron
+  en partida. Sesion viva a t=215 s.
+Receta que queda como final:
+  perf16 (PRX 77b289b25329870e283c94be...) + runtime JkPro
+  (cliente 08cab072 + dxvknative enc17 86e62a08, sin tocar),
+  familia NATIVE_* dentro, SYNC_SHARED=0, RR off, sin guard,
+  tier UE3 1+2 forzado al arrancar y en cada guardado (store sin
+  pisar), PoolSize=224, TEXTUREGROUP LODBias=1, AA blindado,
+  dxvk.conf receta ganadora, opcion Fps 30/60 conservada.
+En /data/pkg: perf14, perf15, perf16.
+MadnessPatch: cerrado (loader de WinePS4; doc 37).
+All-in-one: viable solo para uso personal (juego 8.7 GB); no se hace.
+
+PERF19: OPCION DELETE ALICE FOLDER (10/12/2026)
+----------------------------------------------
+En Options (pantalla de idioma), tercera fila del panel derecho:
+"Delete" bajo Fps. Flujo con doble confirmacion:
+  X sobre Delete -> estado confirm (se pinta 'd' en el valor)
+  X otra vez     -> borra /data/Alice recursivo (juego+saves)
+  CIRCLE         -> cancela y vuelve a idle
+Log: "Alice folder delete requested (confirm)" /
+     "Alice folder delete cancelled" / "Alice folder delete done (...)".
+PRX 7c297da14e392b819440acd4f44b613764fded75df6e88259a63c594f6c9cd1d.
+OJO: helpers alice_remove_tree/delete en wine64_main.c; navegacion
+DOWN: idioma -> Show FPS -> Fps -> Delete.
+
+REGRESION (10/12/2026, sesion freeze-current)
+--------------------------------------------
+Build instalado NO es perf18: PRX 3e1fc58d78cbb9eb2db19d3dfdebe3422eb
+  092f226d04975e234d5bfe9b75995 (distinto de perf16/17/18).
+Sesion a fps_limit=30 (intervalo 2), t=533 s:
+  parones en partida: 32.8s, 64.7s, 14.3s, 7.2s, 8.2s (5 en ~7 min)
+  stall=1 cpu_d media 1584; stall=0 media 2651. Audio siempre vivo.
+Comparar: perf16 final-check = 0 parones en partida (solo carga).
+Accion: reinstalar perf16 con app cerrada por completo, Fps=60,
+15 min en la misma zona. Si persisten: watchdog 0980 (eip/esp/ebp).
+
+PERF20: DELETE CON CONFIRM + % + NAVEGACION + ATLAS (10/12/2026)
+-------------------------------------------------------------------
+- Atlas de fuente regenerado (1024x37, 35 glifos): anadidos
+  C D t c o n f i r m ? % (faltaban: "Delete" salia "Ele E").
+  font.bin nuevo en pkg-stage/ui/ (151552 B). .bak del viejo guardado.
+- Navegacion Options: RIGHT desde idioma entra por Show FPS (+1);
+  UP/DOWN recorren Show(1)->Fps(2)->Delete(3) en orden; LEFT vuelve
+  al idioma elegido. (Antes RIGHT saltaba a Delete y UP volvia al idioma.)
+- Delete: 1a X -> "Confirm?" en el valor; 2a X borra /data/Alice
+  recursivo con porcentaje (conteo previo + progreso por unlink);
+  CIRCLE cancela. Padding: PAD_CIRCLE definido (0x2000).
+- AA: forzado OFF al crear perfil nuevo (MaxMultisamples=1 ya forzado
+  en cada arranque; el menu del juego no puede reactivarlo en la
+  sesion siguiente). Resolucion por defecto 1920x1080 (ResX/ResY
+  forzados; el usuario puede cambiarla en el menu, vuelve a 1080p
+  al reiniciar).
+PRX c76c90f9c608dbce224f3b80a3cc55699d72e6864d76c7242d97667b88bada54.
+En /data/pkg: perf18, perf19, perf20.
+
+PERF21: CONFIRM DENTRO DEL MARCO + 1080 SOLO POR DEFECTO (10/12/2026)
+----------------------------------------------------------------------
+- Confirm?: antes en x=1400 se salia del panel Options (borde ~1560,
+  medido en lang.bin). Ahora ocupa el lugar de Delete (x=1120):
+  estado 0="Delete", 1="Confirm?", 2=porcentaje. Todo dentro del marco.
+- Resolucion: alice_force_video_ex(dir, force_res). Solo el restore
+  inicial fuerza 1920x1080; los guardados periodicos (cada 5 s) ya NO
+  tocan ResX/ResY: si el usuario cambia la resolucion en el menu, se
+  respeta. AA sigue forzado OFF siempre (MaxMultisamples=1 +
+  forceSwapchainMSAA=0): eso NO es negociable (bug pantalla negra).
+- Lo traido (aa.txt, mod33, mod71): solo INIs de PC; ya forzamos todo
+  eso y mas fuerte. Sin DLL desbloqueable en este Wine.
+PRX f81e780a6630336757aabb69102cb4366baa44886d929ede517cca325797e8f8.
+
+PERF22: ATLAS EXTENDIDO RESTAURADO (fix Delete/Confirm) (10/12/2026)
+--------------------------------------------------------------------
+perf21 restauro el atlas VIEJO de Alice creyendo que bastaba:
+error: el viejo no tiene D,t,C,n,f,i,r,m,?,% -> "Ele E" y Confirm vacio.
+perf22 = perf21 + atlas extendido de perf20 (35 glifos, 1024x37)
+restaurado en codigo y en pkg-stage/ui/font.bin (151552 B).
+Confirm sigue en el lugar de Delete (x=1120, dentro del marco).
+PRX 70ba9d0dcb2117b7c21156fcb36ca09dc345908a609e828ab7797ae26ba5b654.
+
+PERF23: ATLAS HIBRIDO (fuente Alice intacta + faltantes góticos) (10/12/2026)
+------------------------------------------------------------------------------
+perf20/22 cambiaron TODOS los glifos dinamicos (Fps/ON/30 salian con
+fuente normal). perf21 restauro el viejo y volvio "Ele E" (sin D,t...).
+Fuente traida por el usuario: Alice_in_Wonderland_3.ttf (Marco T.L.),
+muy cercana a la mano horneada. perf23 = viejos INTOCADOS (mismas
+coordenadas/pixeles) + D,t,C,c,o,n,f,i,r,m,?,% de esa TTF en x>=480.
+Preview verificada: Delete/Confirm? completos, Fps/ON/30 originales.
+PRX b6f2dbecccf569763f038377434310c5fcf6e981e89189c1147cf4916c5196a3.
+
+PERF24: DELETE FOLDER + 720p POR DEFECTO (10/12/2026)
+-----------------------------------------------------
+- Etiqueta: "Delete Folder" (mismo tamano, font_text 1120,496).
+- Resolucion: SOLO valor inicial. alice_force_video_ex(...,force_res)
+  escribe 1280x720 unicamente en la primera siembra (sin store previo);
+  despues force_res=0 en restore y guardados: lo que elija el usuario
+  en el menu se respeta. AA sigue forzado OFF siempre (doble capa).
+PRX d51fd71bff0c96c81ab7e6647bdc0fcdbe0b9f4251936a573fd73f59ce5119b2.
+
+PERF25: 720p POR DEFECTO (UNA SOLA VEZ) (10/12/2026)
+---------------------------------------------------
+El defecto 720p de perf24 no se aplicaba en consolas ya sembradas
+(store existente -> first_seed=0). perf25 usa marcador
+/data/prospero-win/alice-settings/alice-res-default.txt:
+la primera vez que arranca perf25 escribe 1280x720 y crea el marcador;
+nunca mas pisa la resolucion. En paquete limpio (usuario final) nace
+en 720p y puede cambiarla en el menu libremente.
+PRX 40bc437f409c374ae5c69d1f5a4c95356b876f5cda290f6576b75d5599ac24b0.

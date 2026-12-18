@@ -1,0 +1,99 @@
+CARGA LARGA Y MICROCORTES — ANALISIS DE LOGS (07/12/2026)
+=========================================================
+
+Logs: logs/console/mp407-run/ (MadnessPatch 4.0.7, 6 compiler threads).
+IP FTP: <console-ip>:2121.
+
+LINEA DE TIEMPO DE LA CARGA (deep.log)
+--------------------------------------
+t=0.29  seed245 presente, 1808 archivos, 241 ms (no es el cuello).
+t=0.71  comprueba AliceMadnessReturns.exe, state=3 (correcto).
+t=9.45  elige idioma ESN, fps=on. Aqui empieza el cronometro del panel.
+t=9.49  argumentos: -log -nostartupmovies -LANGUAGE=ESN (los videos ya estan off).
+t=10.25 ntdll.prx y prefijo listos; arranca Wine.
+t=10..70 alive tick: sink_calls=60 pero frames_put=0, vk_shown=0. El title
+        sigue dibujando el panel a 59 fps; el juego NO ha presentado nada.
+t=19.08 autoname escribe "Alice" (10 s dentro de Wine, coste menor).
+t=19.79 PW_VK_DIRECT / ASYNC_MODE / BATCH_NEGOTIATED activos.
+t=20.14 wined3d_caps_gl_ctx_create falla "suitable pixel format": es ruido,
+        DXVK se encarga del render; no es la causa.
+t=70.50 primer frame 1280x720 (frames_put=2, vk_shown=2).
+t=81.58 primer frame 1920x1080.
+
+Carga real desde elegir idioma hasta primer frame visible: ~61 s.
+De ellos ~60 s son el traductor x86 de Wine generando codigo y ~10 s la
+inicializacion del motor y el cambio 720p -> 1080p.
+
+EVIDENCIA DEL TRADUCTOR
+-----------------------
+deep.log:
+    t=16  mmap=164   mprotect=1156 skipped=960
+    t=21  mmap=3472  mprotect=1655 skipped=1369
+    t=26  mmap=8760  mprotect=1655 skipped=1369
+    cpu_ms sube de ~8.000 a ~85.000 en esos 60 s (~2 nucleos ocupados).
+No hay gaps de log, errores ni dmem_failures: es trabajo continuo del JIT,
+no un bloqueo de disco ni falta de memoria.
+
+OPCIONES REVISADAS PARA LA CARGA
+--------------------------------
+- PW_PS4_MPROTECT_TRUST_CACHE: esta ACTIVO por defecto; el marcador
+  /data/prospero-win/mprotect-nocache lo desactivaria y seria mas lento.
+- PW_PS4_FORCE_EXEC=0:JkPro avisa que ponerlo a 1 reduce memoria libre y
+  abre una ventana de kernel-panic. No se toca.
+- No existe opcion de persistir el codigo traducido entre sesiones en este
+  runtime (el buscador no encontro ningun archivo de cache JIT).
+- fast_clock=true ya esta activo; los videos de inicio ya estan desactivados.
+- Los logs se conservan: no se ha quitado DXVK_LOG_LEVEL, FPS_LOG ni
+  SDL_LOGGING.
+
+MICROCORTES DURANTE EL JUEGO
+----------------------------
+AliceMadnessReturns_d3d9.log (107 muestras):
+    min 28.6, max 61.1, 43 muestras por debajo de 45.
+    filas 1-13  : 59.9-60.0 (menu/estabilizacion).
+    filas 14-43 : 28.6-32.7 durante ~60 s seguidos al entrar en la zona.
+    fila 44     : 61.0; filas 45-50: 53.7-58.4.
+    filas 51-92 : picos sueltos de 36.7-44.9 entre tramos buenos.
+    DXVK: Read 1145 valid state cache entries / Using 6 compiler threads.
+La caché viene creciendo entre sesiones: 1028 -> 1063 -> 1111 -> 1145.
+El tramo de 30 fps al entrar en zona es compilacion de shaders; se acorta a
+medida que la caché se calienta. Los cortes sueltos posteriores son shaders
+de efectos nuevos y/materiales, no falta de RAM (23%) ni VRAM (4%).
+
+CAMBIO DESPLEGADO AHORA
+-----------------------
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-syncspin.pkg (validado).
+Incluye:
+- env = PW_SYNC_SPIN_US=200 (antes 50; maximo admitido 200). El log mostraba
+  PW_SYNC258 spins=131072 hit=75081 slow=468 expired=55523: casi la mitad de
+  los spins expiraban. Mas presupuesto puede reducir viajes al wineserver.
+- env = DXVK_PS4_NATIVE_SERVER_CPU=38 (valor de produccion de JkPro).
+- alice_force_native_arm(): escribe "oneshot" en /data/prospero-win/logs/
+  y en la carpeta del juego en cada arranque.
+PRX sha256 a3f6b076ef026d7213adf4282cccdce0b10e0530667995d55edba17bef1e64a0.
+Se borro final60.pkg por ser el mas antiguo; quedan aaoff, nomsaa, syncspin.
+
+NO se han tocado los logs ni MadnessPatch 4.0.7 parcheado ni el dxvk.conf.
+
+RESULTADO DEL A/B (07/12/2026)
+------------------------------
+El usuario instalo syncspin.pkg:
+- Carga notoriamente mas corta: ~40 s segun su percepcion (antes ~61 s).
+- "PW_SYNC258 spins=65536 hit=47674 slow=191 expired=17671" frente a
+  "spins=131072 hit=75081 slow=468 expired=55523" de la sesion anterior.
+  Tasa de caducidad bajo de ~42% a ~27%: la perilla hace lo que se buscaba.
+- En juego noto mas cortes al principio y luego menos, sin llegar a 60 de
+  forma estable. No hay sentenced conclusion: el d3d9.log de esa sesion fue
+  sobrescrito por un arranque posterior y no conserva las lineas BLUR_HUD271,
+  asi que no se puede comparar la distribucion de fps contra la sesion previa.
+- deep.log confirma que el perfil lleva PW_SYNC_SPIN_US y que el arm file se
+  consumio: "BLUR_DXN_ARM consumed=1 mode=oneshot".
+
+DECISION
+--------
+Mantener syncspin.pkg: mejora la carga y reduce los viajes al wineserver.
+Los cortes iniciales siguen siendo calentamiento de shaders (la cache venia
+creciendo 1028 -> 1145 entradas); conviene jugar un par de sesiones mas para
+que la cache se llene antes de volver a medir. No se han tocado los logs.
+Si el usuario prefiere priorizar estabilidad inicial sobre carga, se revierte
+a nomsaa.pkg sin reconstruir nada.

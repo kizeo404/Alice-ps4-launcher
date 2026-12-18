@@ -1,0 +1,123 @@
+RENDIMIENTO Y FRAMEGEN
+======================
+
+Medicion base del port JkFlow/Jk4Speed
+---------------------------------------
+Herramientas:
+- DXVK_PS4_FPS_LOG=1 escribia lineas BLUR_HUD271 con fps_tenths.
+- HUD DXVK en pantalla.
+- PW_PERF del title: frames=58/59, fps=58/59. NO es fps del juego, Son submits
+  GNM del title por ventana de 1 s.
+
+Datos tipicos antes del cambio nativo:
+    fps_tenths=299  -> 29,9 fps reales.
+    HUD/present con framegen -> 598/599 -> 59,8/59,9 presentados.
+    BLUR_FG260 generated=6901, slow_skips=16.
+    Cero lineas de framegen despues de desactivar el flag.
+
+Conclusion: el motor corria a 30 y el framegen duplicaba la salida.
+
+Como se midio que el framegen estaba sano
+-----------------------------------------
+Log fg-current:
+    BLUR_FG260 generated=6901 slow_skips=16
+Eso significa que el generador estaba interpolando casi todo. Con
+DXVK_PS4_FG_SLOW_MS=12 o 20:
+    generated=1 slow_skips=324
+El umbral desactivaba el framegen casi por completo. Por eso se descarto.
+
+ResetSwapChain
+--------------
+Cada cambio de resolucion o cinematica hace:
+    D3D9DeviceEx::ResetSwapChain
+    Width/Height
+    Setting display mode
+El framegen se reinicia en cada reset. Durante la transicion aparecen baches
+(8 fps, 18 fps, etc.) y luego vuelve a 60 presentados. A 720p en caliente
+aparecian vibraciones y cortes.
+
+fast_clock
+----------
+Se probo fast_clock=true:
+    PW_WINE64 fast_clock=on tsc_hz=1593996256 calibration=ok
+No levanto los fps reales. No era un reloj lento.
+
+CPU y memoria
+-------------
+ PW_WINE64 alive cpu_ms ~2 nucleos ocupados de 7.
+ dmem ~790 MB, pico ~803 MB, sin dmem_failures.
+ No era falta de memory ni de CPU global.
+
+WinePS4 v01.16
+--------------
+Se probo como runtime alternativo:
+- arranque del juego en ~8 s,
+- DXVK 3.1.1,
+- pero escritorio visible y MadnessPatch no cargaba bien.
+Se descarto como runtime final. Aporto la idea de que el codigo 32-bit nativo
+era mas rapido.
+
+JkPro como solucion
+-------------------
+Repo: https://github.com/Salru13/JkPro
+README: PES 2013 a 60 fps en PS4 con JkFlow 1.00 y DXVK nativo.
+make_pkg_jkpro.sh muestra las piezas:
+- cliente jkpro-files/d3d9.dll hash 08cab072...
+- servidor dxvknative.prx enc17 hash 86e62a08...
+- dxn_arm.txt con "oneshot"
+- dxvk.conf con d3d9.maxFrameLatency=1, maxFrameRate=60, presentInterval=1,
+  maxAvailableMemory=512, memoryTrackTest=True, evictManagedOnUnlock=True,
+  deferSurfaceCreation=True.
+- variables:
+    DXVK_PS4_NATIVE=menu
+    DXVK_PS4_NATIVE_ENC_WORKER=1
+    DXVK_PS4_NATIVE_FX_WORKER=1
+    DXVK_PS4_NATIVE_PRESENT_ASYNC=1
+    DXVK_PS4_NATIVE_ENC_SPLIT=2
+    DXVK_PS4_NATIVE_FX_DEDUPE=1
+    DXVK_PS4_NATIVE_FX_BATCH=1
+    DXVK_PS4_NATIVE_PIN_STAMP=1
+    DXVK_PS4_NATIVE_FX_LITE=1
+    DXVK_PS4_NATIVE_FX_BRACKET_LITE=1
+
+Integracion en Alice
+--------------------
+1. Descargar JkPro-1.03-JKPR00001.pkg y extraer con pkgextract.
+2. Copiar out/jkpro-extracted/jkpro-files/d3d9.dll a la carpeta del juego.
+3. Copiar runtime/Jk4Speed-1.11-gp4/sce_module/dxvknative.prx a:
+     pkg-stage/sce_module/dxvknative.prx
+     pkg-stage/win/wine/lib/wine/x86_64-unix/dxvknative.prx
+4. Escribir dxn_arm.txt y dxvk.conf en la carpeta del juego.
+5. Perfil sin framegen y con las variables NATIVE_* de JkPro.
+
+Resultado medido:
+    fps_tenths=598/599 de forma estable.
+    BLUR_FG260=0.
+    Promedio de una sesión larga ~59,1 fps.
+    30 fps reales desaparecieron.
+
+Techo de fps
+------------
+Se anadio DXVK_FRAME_RATE=60 al perfil y d3d9.maxFrameRate=60 en dxvk.conf.
+El HUD momentaneo a veces marca >60 (613, 655) por como promedia ventanas
+cortas, pero el overlay de GoldHEN se mantiene cerca de 60.
+
+Oscilaciones
+------------
+El usuario reporto 57,9 en el overlay y vibraciones menores en una sesion.
+Despues de bForceNoMovies=TRUE y resolucion fija, la señal fue mas estable, pero
+la validacion final depende del ultimo pkg aaoff.
+
+Relacion con el negro al encoger
+--------------------------------
+El shrink usa otro render target. Con 1080p + MSAA (MaxMultisamples=4) el
+render target sale negro. Con 720p funciona y al volver a 1080p tras el reset
+tambien. Desactivar antialiasing en el juego lo arregla. Ultimo cambio: forzar
+MaxMultisamples=1 al arranque para que no se reactive.
+
+Que NO hacer
+------------
+- Volver a poner DXVK_PS4_FRAMEGEN=2 como solucion de 60.
+- Subir DXVK_PS4_FG_SLOW_MS para "limpiar" artefactos: desactiva el generador.
+- Cambiar resolucion en caliente: provoca ResetSwapChain y rompe estabilidad.
+- Confiar en PW_PERF como fps del juego.

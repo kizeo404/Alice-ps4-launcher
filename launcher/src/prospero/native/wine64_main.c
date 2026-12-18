@@ -106,6 +106,7 @@ extern int pw_relocated_wine_release_eboot(void);
 #endif
 static const char fixed_profile[] = PW_FIXED_PROFILE;
 static int direct_maintenance; /* fixed once after the data grant */
+static int direct_alice1_handoff; /* marcador alice1-next presente al arrancar */
 /* N276_POLICY_BEGIN */
 static const char direct_profile_text[] =
     "[application]\n"
@@ -135,7 +136,7 @@ static const char direct_profile_text[] =
     "thread_scheduling = false\n"
     "[debug]\n"
     "env = SDL_GAMECONTROLLERTYPE=0x045e/0x028e=PS4\n"
-    "env = DXVK_LOG_LEVEL=info\n"
+    "env = DXVK_LOG_LEVEL=warn\n"
     "env = DXVK_LOG_PATH=/data/prospero-win/logs\n"
     "env = DXVK_STATE_CACHE=1\n"
     "env = DXVK_STATE_CACHE_PATH=/data/prospero-win/dxvk-cache\n"
@@ -158,7 +159,7 @@ static const char direct_profile_text[] =
     "env = DXVK_PS4_NATIVE_FX_LITE=1\n"
     "env = DXVK_PS4_NATIVE_FX_BRACKET_LITE=1\n"
     "env = SDL_LOGGING=input=debug\n"
-    "winedebug = err+all,+loaddll\n"; /* reh24: log guest module bases to resolve scan eips */
+    "winedebug = +tid,err+all,+loaddll,+process\n"; /* reh24 + reh49debug2: trazas de carga/proceso para el crash de American McGee (alice.exe) */
 static PwGameProfile direct_profile;
 static PwWineApp direct_app;
 static int direct_single(int maintenance, int fixed) { return !maintenance || fixed; }
@@ -168,6 +169,39 @@ static int direct_init(PwWineLaunch *out)
     if (pw_game_profile_parse((const uint8_t *)direct_profile_text,
                               sizeof(direct_profile_text) - 1, &direct_profile) != PW_OK)
         return -1;
+    /* reh49debug3: handoff American McGee. Si la pasada anterior dejo el
+     * marcador (Alice2 intento CreateProcess de Alice1\bin\alice.exe y
+     * NtCreateUserProcess lo rechazo en PS5), este arranque lanza
+     * alice.exe directamente y consume el marcador una sola vez. */
+    if (access("/data/prospero-win/alice1-next.txt", F_OK) == 0) {
+        remove("/data/prospero-win/alice1-next.txt");
+        direct_alice1_handoff = 1;
+        strcpy(direct_profile.app.executable, "Z:\\data\\Alice\\Game\\Alice1\\bin\\alice.exe");
+        strcpy(direct_profile.app.working_directory, "Z:\\data\\Alice\\Game\\Alice1\\bin");
+        /* reh49debug12: sin ZINK ni swap (reset a DXVK del perfil).
+         * Con LIBGL_ALWAYS_SOFTWARE=1 (abajo) Mesa usa llvmpipe y
+         * presenta por copia GDI, la ruta que el titulo muestra bien;
+         * el swap del frame-box queda apagado a proposito. */
+        /* reh49debug9: trazas WGL/Vulkan solo en esta pasada, para ver
+         * el formato elegido por el guest y el VkFormat del swapchain. */
+        strcpy(direct_profile.winedebug, "+tid,err+all,+loaddll,+process");
+        if (direct_profile.debug_env_count < PW_GAME_DEBUG_ENV_MAX) {
+            PwGameDebugEnv *de = &direct_profile.debug_env[direct_profile.debug_env_count++];
+            strcpy(de->name, "LIBGL_DEBUG");
+            strcpy(de->value, "verbose");
+        }
+        if (direct_profile.debug_env_count < PW_GAME_DEBUG_ENV_MAX) {
+            PwGameDebugEnv *de = &direct_profile.debug_env[direct_profile.debug_env_count++];
+            strcpy(de->name, "MESA_LOG_LEVEL");
+            strcpy(de->value, "info");
+        }
+        if (direct_profile.debug_env_count < PW_GAME_DEBUG_ENV_MAX) {
+            PwGameDebugEnv *de = &direct_profile.debug_env[direct_profile.debug_env_count++];
+            strcpy(de->name, "LIBGL_ALWAYS_SOFTWARE");
+            strcpy(de->value, "1");
+        }
+        PS5LOG_LOG("PW_WINE64 alice1 handoff: launching American McGee's Alice rgbx-swap=on");
+    }
     direct_app = (PwWineApp){ direct_profile.app.id, direct_profile.app.name,
                               "", direct_profile.app.executable };
     if (pw_wine_launch_parse(1, args, &direct_app, 1, out) != 0 ||
@@ -517,6 +551,20 @@ static void wine_output_sink(const char *str, size_t len)
                 wine_startup_step_at = now_ns();
             }
             PS5LOG_LOG("WINE %s", sink_line);
+            /* reh49debug3: execLaunchAlice1 de UE3 intenta CreateProcess
+             * de Alice1\bin\alice.exe; NtCreateUserProcess lo rechaza en
+             * PS5 (un solo proceso guest). Dejamos marcador para que el
+             * proximo arranque del titulo lance alice.exe directamente
+             * (direct_init), en vez de perder el lanzamiento. */
+            {
+                static int alice1_hook_done;
+                if (!alice1_hook_done && strstr(sink_line, "CreateProcessInternalW") &&
+                    strstr(sink_line, "Alice1")) {
+                    FILE *mf = fopen("/data/prospero-win/alice1-next.txt", "w");
+                    if (mf) { fputs("1\n", mf); fclose(mf); alice1_hook_done = 1;
+                        PS5LOG_LOG("PW_WINE64 alice1 handoff marker written"); }
+                }
+            }
             sink_used = 0;
             if (str[i] == '\n') continue;
         }
@@ -646,7 +694,6 @@ static PwAudioPs5Ops audio_ops;
 static int audio_port = -1;
 /* Grains played, and those with any sound in them. */
 static volatile unsigned long audio_grains, audio_audible;
-
 static int wine_audio(void *context, const int16_t *frames)
 {
     int rc;
@@ -662,7 +709,8 @@ static int wine_audio(void *context, const int16_t *frames)
      * thread at 100% (the ~2 min freeze). The port is supposed to be the
      * clock; enforce the grain period here with a monotonic busy-wait that
      * does not depend on NtDelayExecution (whose timed waits degrade to
-     * immediate returns on this platform). Single caller thread (mixer). */
+     * immediate returns on this platform). Single caller thread (mixer).
+     * reh49limpio: bloque original reh28/reh33 restaurado tal cual. */
     {
         static unsigned long long next_ns;
         struct timespec ts;
@@ -2207,19 +2255,15 @@ static int alice_delete_confirm; /* 0=idle, 1=pregunta "Confirm?", 2=borrando */
 /* PC_ProfileList.sav: 8-byte header (version 0, count) followed by 21-byte
  * entries: 4-byte id, 8 reserved bytes, 4-byte name length, ASCII name.
  * The id of the seeded 0% profile is 0x3b867f7e; new profiles use id 0. */
-/* reh37: 1 si aun no hay ningun perfil guardado (PC_ProfileList.sav de
- * 8 bytes o sin fichero): el juego esta en la pantalla "Crear perfil
- * nuevo". Solo bajo esta condicion el launcher intercepta TRIANGULO para
- * abrir el teclado del sistema; en el resto del juego el boton pasa al
- * juego intacto. */
+/* reh49: TRIANGULO abre el teclado en CUALQUIER pantalla de perfil del
+ * juego (crear el primero o crear otro con perfiles ya guardados). La
+ * condicion antigua (PC_ProfileList.sav <= 8 bytes) fallaba al crear un
+ * segundo perfil: con "Alice" guardado el fichero mide 30 bytes. En
+ * gameplay el boton sigue siendo del juego: solo se intercepta el flanco
+ * de TRIANGULO y se quita de la vista ese tick. */
 static int alice_profile_screen_active(void)
 {
-    static const char path[] =
-        "/data/prospero-win/prefixes/alice-native/drive_c/users/Alice/Documents/"
-        "My Games/Alice Madness Returns/AliceGame/CheckPoint/PC_ProfileList.sav";
-    struct stat st;
-    if (stat(path, &st) != 0) return 1;
-    return st.st_size <= 8;
+    return 1;
 }
 static void alice_apply_profile_screen(int show)
 {
@@ -2675,9 +2719,14 @@ int main(int argc, char **argv)
             auto_name = 0;
             loading_started = now_ns();   /* the wait starts after the menu, not at app launch */
             int skip_movies = access("/data/prospero-win/alice-nomovies", F_OK) == 0;
-            snprintf(direct_profile.app.arguments, sizeof(direct_profile.app.arguments),
-                     "-log%s -LANGUAGE=%s", skip_movies ? " -nostartupmovies" : "",
-                     alice_languages[alice_language_saved()]);
+            if (direct_alice1_handoff)
+                snprintf(direct_profile.app.arguments, sizeof(direct_profile.app.arguments),
+                         "-%s -RunningFromAlice2",
+                         alice_languages[alice_language_saved()]);
+            else
+                snprintf(direct_profile.app.arguments, sizeof(direct_profile.app.arguments),
+                         "-log%s -LANGUAGE=%s", skip_movies ? " -nostartupmovies" : "",
+                         alice_languages[alice_language_saved()]);
             PS5LOG_LOG("PW_WINE64 Alice arguments=%s", direct_profile.app.arguments);
         }
     } else {
@@ -3365,7 +3414,11 @@ int main(int argc, char **argv)
                     pressed &= ~0x1000u;
                     PS5LOG_LOG("PW_WINE64 osk triangulo abre teclado (pantalla de perfil)");
                 }
-                neutral |= pw_osk_tick(&osk, held, pressed, released, pad.touch_fingers >= 2, &view);
+                /* reh49limpio: sin gesto de dos dedos (como reh48/49
+                 * limpios); el touchpad es del juego. El tick sigue
+                 * para el teclado del TRIANGULO y la vista del pad. */
+                neutral |= pw_osk_tick(&osk, held, pressed, released,
+                                       0, &view);
                 held = view.held;
                 pressed = view.pressed;
                 released = view.released;
@@ -3679,8 +3732,17 @@ int main(int argc, char **argv)
                                       dl_sym(NULL, "pw_wineserver_guest_exit_pending");
             }
             if (guest_exit_pending && guest_exit_pending()) {
-                PS5LOG_LOG("PW_WINE64 guest processes ended: returning to launcher");
-                restart_title(NULL, launch.cycle + 1u, "guest-exit");
+                /* reh49debug5: con handoff alice1 pendiente, relanzarse
+                 * directo (LoadExec) en vez de irse al home: el arranque
+                 * siguiente consume el marcador y abre alice.exe. */
+                if (!direct_maintenance && direct_app.id &&
+                    access("/data/prospero-win/alice1-next.txt", F_OK) == 0) {
+                    PS5LOG_LOG("PW_WINE64 guest-exit alice1 pending: self-restart");
+                    restart_title(&direct_app, launch.cycle + 1u, "guest-exit-alice1");
+                } else {
+                    PS5LOG_LOG("PW_WINE64 guest processes ended: returning to launcher");
+                    restart_title(NULL, launch.cycle + 1u, "guest-exit");
+                }
             }
         }
 
@@ -3736,253 +3798,13 @@ int main(int argc, char **argv)
             logged_submit_done = 1;
         }
         if (tick % 60 == 0) {
-            uint64_t v[16] = { 0 };
-            unsigned long long cpu_now = cpu_ms();
-            unsigned long long cpu_d = hb_prev_cpu_ms ? cpu_now - hb_prev_cpu_ms : 0;
-            struct stat d3st;
-            unsigned long long d3size = 0, d3age;
-            unsigned int stall = 0;
-            hb_prev_cpu_ms = cpu_now;
-            if (stat("/data/prospero-win/logs/AliceMadnessReturns_d3d9.log", &d3st) == 0) {
-                d3size = (unsigned long long)d3st.st_size;
-                if (d3size != hb_d3d9_size) {
-                    hb_d3d9_size = d3size;
-                    hb_d3d9_change_tick = tick;
-                }
-            }
-            d3age = tick >= hb_d3d9_change_tick ? (tick - hb_d3d9_change_tick) / 60 : 0;
-            if (cpu_d && cpu_d < 1900u) {
-                if (++hb_stall_ticks >= 5u) stall = 1;
-            } else {
-                hb_stall_ticks = 0;
-            }
-
-            PS5LOG_LOG("PW_WINE64 alive tick=%llu sink_calls=%lu frames_put=%llu shown=%llu "
-                       "rejected=%llu last=%ux%u inputs=%llu refused=%llu vk_shown=%llu vk_busy=%llu "
-                       "cpu_ms=%llu cpu_d=%llu d3d9=%llu d3d9_age=%llu stall=%u "
-                       "audio=%lu audible=%lu",
-                       (unsigned long long)tick, sink_calls, (unsigned long long)frames.sequence,
-                       (unsigned long long)shown, (unsigned long long)frames.rejected,
-                       frames.width, frames.height, (unsigned long long)posted,
-                       (unsigned long long)refused, (unsigned long long)vulkan_frames.shown,
-                       (unsigned long long)vulkan_frames.busy, cpu_now, cpu_d,
-                       d3size, d3age, stall, audio_grains, audio_audible);
-            if (stall && !hb_stall_reported) {
-                PS5LOG_LOG("PW_GAME_STALL begin tick=%llu cpu_d=%llu d3d9=%llu d3d9_age=%llu",
-                           (unsigned long long)tick, cpu_d, d3size, d3age);
-                /* Diagnostico: estado real de cada hilo (kernel view) dos
-                 * veces, 500 ms aparte. Report-only: no sube prioridades
-                 * (eso era el guard retirado en perf13). */
-                if (ps4_kstate_init("alice diag") == 0) {
-                    ps4_kstate_report(-1, "stall", 500);
-                    /* diag6: TEB64 en mapeos host. diag5 escaneo solo la
-                     * region baja del invitado (~480MB: la enumeracion se
-                     * cortaba en el primer hueco) y dio c4=0: los TEB reales
-                     * viven en VA alta host. Ahora: enumeracion que continua
-                     * tras huecos hasta 0x10000000000, firma fuerte NtTib.Self
-                     * (+0x30 == direccion del candidato) y ClientId exacto
-                     * (UniqueProcess == getpid()), stack/TLS validados despues.
-                     * Slots TLS 0..15 en TEB+0x1480. Cap 400M offsets. */
-                    {
-                        static uint64_t diag6_last_tick;
-                        { /* reh20: guestteb scan re-enabled (was off since cine1212) */
-                            const unsigned char *kbuf = ps4_kstate_buf();
-                            int recsz = ps4_kstate_recsize();
-                            int hot_tid[4] = {0,0,0,0};
-                            unsigned found = 0, nmiss = 0, nmap_r = 0;
-                            unsigned long long scanned = 0, cself = 0, cpid = 0, cstack = 0, ctls = 0;
-                            unsigned long long pass_scanned = 0; /* reh22: per-pass budget */
-                            uintptr_t addr = 0, hiaddr = 0;
-                            unsigned steps = 0;
-                            PwVirtualQueryInfo qi;
-                            int mypid = getpid();
-                            diag6_last_tick = tick;
-                            if (kbuf && recsz > 0) {
-                                int ot = ps4_kstate_off_tid(), op = ps4_kstate_off_pid(), os = ps4_kstate_off_stat();
-                                int nrec = (int)(ps4_kstate_bufsize() / (size_t)recsz);
-                                int nh = 0;
-                                for (int i = 0; i < nrec && nh < 4; i++) {
-                                    const unsigned char *e = kbuf + (size_t)i * recsz;
-                                    int tpid = 0, ttid = 0;
-                                    memcpy(&tpid, e + op, 4); memcpy(&ttid, e + ot, 4);
-                                    if (tpid == mypid && (unsigned char)e[os] == 2) hot_tid[nh++] = ttid;
-                                }
-                            }
-                            for (int pass = 0; pass < 2; pass++) { addr = 0; steps = 0; pass_scanned = 0; /* reh22: pass0 region baja primero (TEB64 ~0x7ffd8000), presupuesto por pasada */
-                            while (addr < (uintptr_t)0x10000000000ULL && steps++ < 1000000 && found < 64 && pass_scanned < 300000000ull) {
-                                uintptr_t base;
-                                size_t span, off;
-                                memset(&qi, 0, sizeof(qi));
-                                if (sceKernelVirtualQuery((const void *)addr, 1, &qi, sizeof(qi)) || qi.end <= addr) {
-                                    addr += 0x1000000; /* hueco: seguir, no cortar */
-                                    continue;
-                                }
-                                addr = qi.end;
-                                if (addr > hiaddr) hiaddr = addr;
-                                if (!(qi.protection & 1)) continue;
-                                nmap_r++;
-                                base = qi.start;
-                                span = (size_t)(qi.end - qi.start);
-                                if (span < 0x1600) continue;
-                                if (pass == 0 && base >= (uintptr_t)0x800000000ULL) continue;
-                                if (pass == 1 && base < (uintptr_t)0x800000000ULL) continue;
-                                for (off = 0; off + 0x1600 <= span && found < 64 && pass_scanned < 300000000ull; off += 8) {
-                                    volatile unsigned char *q = (volatile unsigned char *)(base + off);
-                                    uint64_t selfp = 0, cproc = 0, ctid = 0, sbase = 0, slim = 0, cpuptr = 0;
-                                    int isself, ispid, slot = -1;
-                                    unsigned int eip = 0, esp = 0, ebp = 0, stk[24] = {0}; /* reh30: deeper stack for main-thread wait chain */
-                                    unsigned si;
-                                    scanned++; pass_scanned++;
-                                    memcpy(&selfp, (const void *)(q + 0x30), 8);
-                                    isself = (selfp == (uint64_t)(base + off));
-                                    if (isself) cself++;
-                                    /* reh20: ClientId is two u32s (UniqueProcess
-                                     * +0x40, UniqueThread +0x44); the u64 read
-                                     * mixed them and real TEB64 never matched. */
-                                    {
-                                        uint32_t pid32 = 0, tid32 = 0;
-                                        memcpy(&pid32, (const void *)(q + 0x40), 4);
-                                        memcpy(&tid32, (const void *)(q + 0x44), 4);
-                                        cproc = pid32; ctid = tid32;
-                                    }
-                                    ispid = ((uint32_t)cproc == (uint32_t)mypid);
-                                    if (ispid) cpid++;
-                                    /* reh23: gate on the Self signature only. Wine may
-                                     * leave TEB64 ClientId unfilled (pid/tid zero),
-                                     * which filtered every real TEB64 out silently. */
-                                    if (!isself) continue;
-                                    /* diag7: TLS primero. En diag6 el filtro de
-                                     * stack (NtTib StackBase/Limit) mataba a los
-                                     * candidatos antes de mirar los slots: Wine
-                                     * puede no rellenar esos campos en la TEB64
-                                     * (los pone en la TEB32 del wow64). */
-                                    /* ctid already holds UniqueThread (reh20 fix above) */
-                                    memcpy(&sbase, (const void *)(q + 0x08), 8);
-                                    memcpy(&slim, (const void *)(q + 0x10), 8);
-                                    for (si = 0; si < 16 && slot < 0; si++) {
-                                        uint64_t cand = 0;
-                                        uint32_t cpsz = 0;
-                                        unsigned short mach = 0;
-                                        memcpy(&cand, (const void *)(q + 0x1480 + 8 * si), 8);
-                                        if (!cand || !pw_diag4_ptr_readable((uintptr_t)(cand + 2))) continue;
-                                        memcpy(&cpsz, (const void *)(uintptr_t)cand, 4);
-                                        memcpy(&mach, (const void *)(uintptr_t)(cand + 2), 2);
-                                        if (mach == 0x14c) { slot = (int)si; cpuptr = cand; } /* reh20: watchdog checks machine only */
-                                    }
-                                    if (slot < 0) {
-                                        if (nmiss < 8) {
-                                            uint64_t tlsv[4] = {0,0,0,0};
-                                            uint64_t exc2 = 0;
-                                            memcpy(&exc2, (const void *)q, 8);
-                                            for (si = 0; si < 4; si++) memcpy(&tlsv[si], (const void *)(q + 0x1480 + 8 * si), 8);
-                                            PS5LOG_LOG("PW_WINE64 guestteb7 nearmiss-tls teb=%#llx self=%d pid=%d exc=%#llx sbase=%#llx slim=%#llx cproc=%llu ctid=%llu tls=%#llx %#llx %#llx %#llx",
-                                                       (unsigned long long)(base + off), isself, ispid, (unsigned long long)exc2,
-                                                       (unsigned long long)sbase, (unsigned long long)slim, (unsigned long long)cproc,
-                                                       (unsigned long long)ctid, (unsigned long long)tlsv[0], (unsigned long long)tlsv[1],
-                                                       (unsigned long long)tlsv[2], (unsigned long long)tlsv[3]);
-                                            nmiss++;
-                                        }
-                                        continue;
-                                    }
-                                    ctls++;
-                                    if (slim < sbase && !(slim & 0xfff) && sbase - slim >= 0x10000 && sbase - slim <= 0x10000000) cstack++;
-                                    if (!pw_diag4_ptr_readable((uintptr_t)(cpuptr + 0xc8))) continue;
-                                    memcpy(&eip, (const void *)(uintptr_t)(cpuptr + 4 + 0xb8), 4);
-                                    memcpy(&ebp, (const void *)(uintptr_t)(cpuptr + 4 + 0xb4), 4);
-                                    memcpy(&esp, (const void *)(uintptr_t)(cpuptr + 4 + 0xc4), 4);
-                                    if (eip < 0x400000u || eip >= 0x80000000u) {
-                                        if (nmiss < 8) {
-                                            PS5LOG_LOG("PW_WINE64 guestteb7 nearmiss-eip teb=%#llx self=%d pid=%d slot=%d cpu=%#llx eip=%08x esp=%08x ebp=%08x ctid=%llu",
-                                                       (unsigned long long)(base + off), isself, ispid, slot, (unsigned long long)cpuptr,
-                                                       eip, esp, ebp, (unsigned long long)ctid);
-                                            nmiss++;
-                                        }
-                                        continue;
-                                    }
-                                    if (esp && pw_diag4_ptr_readable((uintptr_t)(esp + 92)))
-                                        for (si = 0; si < 24; si++)
-                                            memcpy(&stk[si], (const void *)(uintptr_t)(esp + 4 * si), 4);
-                                    found++;
-                                    PS5LOG_LOG("PW_WINE64 guestteb7 #%u teb=%#llx self=%d pid=%d ctid=%llu slot=%d cpu=%#llx eip=%08x esp=%08x ebp=%08x stk=%08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x hot=%d,%d,%d,%d",
-                                               found, (unsigned long long)(base + off), isself, ispid, (unsigned long long)ctid,
-                                               slot, (unsigned long long)cpuptr, eip, esp, ebp,
-                                               stk[0], stk[1], stk[2], stk[3], stk[4], stk[5], stk[6], stk[7],
-                                               stk[8], stk[9], stk[10], stk[11], stk[12], stk[13], stk[14], stk[15],
-                                               stk[16], stk[17], stk[18], stk[19], stk[20], stk[21], stk[22], stk[23],
-                                               hot_tid[0], hot_tid[1], hot_tid[2], hot_tid[3]);
-                                }
-                            }
-                            }
-                            PS5LOG_LOG("PW_WINE64 guestteb7 scan found=%u scanned=%llu maps_r=%u hiaddr=%#llx cself=%llu cpid=%llu cstack=%llu ctls=%llu hot_tids=%d,%d,%d,%d",
-                                       found, scanned, nmap_r, (unsigned long long)hiaddr, cself, cpid, cstack, ctls,
-                                       hot_tid[0], hot_tid[1], hot_tid[2], hot_tid[3]);
-                        }
-                    }
-                }
-                hb_stall_reported = 1;
-            } else if (!stall && hb_stall_reported) {
-                PS5LOG_LOG("PW_GAME_STALL end tick=%llu cpu_d=%llu",
-                           (unsigned long long)tick, cpu_d);
-                hb_stall_reported = 0;
-            } else if (stall && tick % 600 == 0) {
-                PS5LOG_LOG("PW_GAME_STALL ongoing tick=%llu cpu_d=%llu d3d9=%llu d3d9_age=%llu",
-                           (unsigned long long)tick, cpu_d, d3size, d3age);
-            }
-            if (start.virtual_stats && tick % 300 == 0) {
-                static uint64_t faults_logged;
-
-                start.virtual_stats(v, 16);
-                PS5LOG_LOG("PW_WINE64 mmap=%llu munmap=%llu mprotect=%llu skipped=%llu "
-                           "faults=%llu images=%llu",
-                           (unsigned long long)v[0], (unsigned long long)v[1], (unsigned long long)v[2],
-                           (unsigned long long)v[4], (unsigned long long)v[5], (unsigned long long)v[6]);
-                /* Where the faults are, when there were more since the last
-                 * line: the pages counted most (Wine patch 0545). kind 0
-                 * read, 1 write, 8 execute; result 1 resolved, 2 access
-                 * violation, 3 other. */
-                if (start.fault_top && v[5] > faults_logged) {
-                    uint64_t top[4 * 4];
-                    unsigned n = start.fault_top(top, 4 * 4);
-
-                    for (unsigned i = 0; i < n; i++)
-                        PS5LOG_LOG("PW_WINE64 fault_top rank=%u count=%llu page=%#llx pc=%#llx kind=%u "
-                                   "vprot=%#x host_vprot=%#x result=%u",
-                                   i + 1, (unsigned long long)top[i * 4], (unsigned long long)top[i * 4 + 1],
-                                   (unsigned long long)top[i * 4 + 2], (unsigned)(top[i * 4 + 3] >> 24),
-                                   (unsigned)(top[i * 4 + 3] >> 16) & 0xffu,
-                                   (unsigned)(top[i * 4 + 3] >> 8) & 0xffu, (unsigned)top[i * 4 + 3] & 0xffu);
-                    faults_logged = v[5];
-                }
-            }
-            if (tick % 30 == 0) {
-                static int holders_logged;
-                size_t flexible = 0;
-
-                (void)sceKernelAvailableFlexibleMemorySize(&flexible);
-                if ((holders_logged == 0 && flexible < ((size_t)64 << 20)) ||
-                    (holders_logged == 1 && flexible < ((size_t)4 << 20))) {
-                    log_flexible_holders(flexible);
-                    holders_logged = flexible < ((size_t)4 << 20) ? 2 : 1;
-                }
-            }
-            if (tick % 300 == 0) {
-                uint64_t m[10] = { 0 };
-                size_t flexible = 0;
-
-                if (start.memory_stats) start.memory_stats(m, 10);
-                (void)sceKernelAvailableFlexibleMemorySize(&flexible);
-                /* dmem_low: the part below 4 GiB, where an i386 guest's own
-                 * memory lives (2 GiB, or 4 GiB when large-address-aware). */
-                PS5LOG_LOG("PW_WINE64 memory flexible_free=%zuK dmem=%lluK dmem_peak=%lluK runs=%llu "
-                           "dmem_failures=%llu heap=%lluK heap_peak=%lluK dmem_low=%lluK dmem_low_peak=%lluK "
-                           "heap_dmem=%lluK heap_spill=%lluK",
-                           flexible >> 10, (unsigned long long)(m[0] >> 10),
-                           (unsigned long long)(m[1] >> 10), (unsigned long long)m[2],
-                           (unsigned long long)m[3], (unsigned long long)(m[4] >> 10),
-                           (unsigned long long)(m[5] >> 10), (unsigned long long)(m[6] >> 10),
-                           (unsigned long long)(m[7] >> 10), (unsigned long long)(m[8] >> 10),
-                           (unsigned long long)(m[9] >> 10));
-            }
+            /* reh52 diag minima: una linea/s solo para separar sospechosos
+             * de audio. Sin heartbeat completo ni guestteb. */
+            unsigned long g = audio_grains, a = audio_audible;
+            static unsigned long last_g, last_a;
+            PS5LOG_LOG("PW_AUDIO_DIAG grains=%lu (+%lu) audible=%lu (+%lu) drift=%ld",
+                       g, g - last_g, a, a - last_a, (long)(g - a));
+            last_g = g; last_a = a;
         }
     }
     PS5LOG_LOG("PW_WINE64 done status=%d stage=%d", status, start.stage);

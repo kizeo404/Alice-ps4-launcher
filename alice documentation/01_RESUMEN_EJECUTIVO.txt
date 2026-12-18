@@ -1,0 +1,102 @@
+RESUMEN EJECUTIVO - ALICE: MADNESS RETURNS EN PS4
+=================================================
+
+Objetivo original
+-----------------
+Portar Alice: Madness Returns a PS4 como homebrew, con:
+- arranque directo y selector de idioma propio,
+- perfil 0% para usuarios nuevos,
+- MadnessPatch activo, iconos PS, controls tipo PlayStation,
+- resolution fija 1920x1080,
+- panel de carga con datos,
+- y, objetivo tecnico central, 60 fps reales sin framegen.
+
+Estado tecnico actual (antes de la documentacion)
+-------------------------------------------------
+El port actual corre sobre JkFlow 1.00 con el runtime de Wine adaptado y usa el
+cliente DXVK nativo de JkPro en vez del d3d9.dll de Jk4Speed. Eso permitio
+obtener 60 fps reales, sin frame generation. El juego arranca directo desde el
+launcher propio, sin escritorio de WinePS4.
+
+Ultimo pkg subido: IV0000-ALIC00001_00-ALIC000010000000-aaoff.pkg
+El nombre significa "antialiasing off". Incluye:
+- 1920x1080 forzado en cada arranque.
+- bForceNoMovies=TRUE.
+- MaxMultisamples=1 forzado en cada arranque.
+- 60 reales mediante el DXVK nativo de JkPro.
+- MadnessPatch con SDL, InvertShoulderTriggers=1 e iconos PS3.
+- launcher con selector de idioma, panel de carga, porcentaje, sword/cross,
+  Show FPS, Launch y firma By KiZeo.
+
+Ese ultimo pkg aun no tenia confirmacion del usuario cuando se escribio esta
+documentacion. Lo que si se confirmo antes:
+- L2 ya encoge con la ruta SDL + gamecontrollerdb.
+- El encogimiento dejaba la pantalla negra en 1080p.
+- Desactivar antialiasing dentro del juego lo hacia funcionar.
+- Al reiniciar, UE3 volvia a activar el antialiasing y el negro reaparecia.
+
+Decisiones clave que explican el estado actual
+----------------------------------------------
+1. Framegen descartado como meta: daba 60 presentados desde 30 reales, con
+   artefactos en camaras rapidas y cinematicas. No es 60 real.
+
+2. WinePS4 v01.16 descartado: arrancaba rapido (8 s) pero mostraba el escritorio
+   de Wine y no integraba bien nuestro launcher/MadnessPatch. Se extrajo su
+   informacion, pero no se adopto como runtime.
+
+3. JkPro fue el descubrimiento decisivo: usa el MISMO JkFlow 1.00 que nosotros,
+   pero con un d3d9.dll nativo distinto y el servidor dxvknative.prx enc17.
+   Al integrar ese cliente y esas variables en Alice, el motor paso a 60 reales.
+
+4. El cap de 30 NO era falta de potencia: era el camino de presentacion/DXVK.
+   El log con framegen desactivado y cliente JkPro mostro fps_tenths=598-599 y
+   cero lineas BLUR_FG260.
+
+5. La pantalla negra al encogerse no parece venir del swapchain principal: el
+   log no muestra ResetSwapChain al encoger. Aparece con 1080p + MSAA y
+   desaparece con 720p o con MaxMultisamples=1. Por eso el ultimo cambio force
+   MaxMultisamples=1.
+
+6. Los controles PS3 pasaron por tres enfoques:
+   - editar bindings UE3 (no funciono de forma estable),
+   - parchear el launcher para invertir L2/L1 (funciono para L2 pero no era
+     "solo MadnessPatch"),
+   - y finalmente hacer que SDL detecte el mando como PlayStation mediante
+     gamecontrollerdb.txt + SDL_GAMECONTROLLERTYPE, dejando que MadnessPatch
+     aplique InvertShoulderTriggers. Este es el camino correcto segun su README.
+
+7. UE3 reescribe su config al salir. Por eso el launcher force resolution,
+   movies y antialiasing en cada arranque, despues de restaurar la copia
+   compartida de ajustes.
+
+Que funciona confirmado
+-----------------------
+- Arranque directo sin escritorio.
+- Selector de idioma con fondo, espada, X roja, Show FPS y Launch.
+- Panel de carga con Elapsed y porcentaje; el contador empieza tras elegir
+  idioma, no desde el arranque del titulo.
+- Espanol guardado al iniciar.
+- Perfil 0% "Partida Nueva" guardado y sincronizado.
+- MadnessPatch cargado y activo.
+- 60 fps reales sin framegen con el cliente JkPro.
+- L2 encoge con la ruta SDL (confirmado antes del ultimo reinicio).
+- Iconos PS en secciones in-game a traves de CalloutIcons.
+- Tres configs y seed sincronizados.
+
+Que sigue abierto
+-----------------
+- Confirmar que aaoff.pkg mantiene el encogimiento sin negro tras varios
+  reinicios consecutivos.
+- Confirmar que los iconos del menu de controles pasan a PS3 con el mando
+  detectado como PlayStation.
+- Si el negro vuelve con MSAA off, investigar el render target del modo shrink
+  dentro del cliente DXVK nativo.
+- Si SDL sigue detectando Xbox, revisar GUID real de gamecontrollerdb y logs de
+  SDL_LOGGING.
+
+Regla de trabajo aprendida
+--------------------------
+No cambiar varias cosas a la vez. Un solo cambio por sesion, una sola metrica.
+Esta documentacion existe para no repetir el error de mezclar capas: WinePS4,
+framegen, configs UE3, MadnessPatch, launcher y DXVK nativo se probaron juntos
+muchas veces y eso consumo tiempo y genero conclusiones falsas.

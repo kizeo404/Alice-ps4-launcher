@@ -1,0 +1,63 @@
+SYNC0 AGUANTA — Y COPIA DEL DXVK.CONF DEL MK — 08/12/2026
+==========================================================
+
+RESULTADO DE sync0.pkg
+----------------------
+PRX 6230d093462e085e71484fe9c3b1b6187e59f72ad448e464d32ed45c5eccd0bc
+Log: logs/console/sync0-run/deep.log
+
+    duracion de la sesion: 846 s (14 min)
+    PW_GAME_STALL: 5 cierres, todos de carga
+        73.4 -> 74.5   1.0 s
+        82.7 -> 83.7   1.0 s
+        90.9 -> 122.8  31.9 s   <- carga de nivel, normal
+       175.6 -> 177.7  2.0 s
+       383.1 -> 384.1  1.0 s
+    ninguno abierto al final; ni rastro del paron de ~180 s
+    fps: 1234 ventanas a 59, 286 a 58, resto casos sueltos
+    PW_SYNC258: 0 lineas
+
+Prueba de que la variable llego al proceso, en el arranque:
+    PW_WINE64 debug_env=... PW_SYNC_SPIN_US,WINE_PS5_SYNC_SHARED,PW_PS4_FORCE_EXEC,...
+Y el game check ya da state=1 (antes 3): el exe es el esperado.
+
+Conclusion: el backend compartido de eventos/semaforos (parches 0887/0888)
+era el que perdia la espera. Apagado, 14 minutos andando sin congelarse,
+donde antes caia a los 3-4 minutos. Se queda apagado.
+
+COPIA DEL DXVK.CONF DEL MK
+--------------------------
+El MK lleva cuatro lineas y su manifest da sha256 65956168c354884f...
+El dxvk.conf de Alice en la consola es ahora BYTE A BYTE el mismo archivo
+(mismo sha256 65956168c354884fa46b6719229a4a81357fd97ccc123df34553fa4589233123):
+
+    d3d9.maxFrameLatency = 1
+    d3d9.presentInterval = 1
+    d3d9.memoryTrackTest = True
+    dxvk.numCompilerThreads = 4
+
+Antes (receta JkPro) tenia ademas:
+    d3d9.maxFrameRate = 60          <- fuera: el 60 lo pone el present y
+                                       DXVK_FRAME_RATE=60 del perfil
+    d3d9.maxAvailableMemory = 512   <- fuera: en memoria unificada hacia
+                                       que DXVK desalojara antes de tiempo
+    d3d9.evictManagedOnUnlock = True<- fuera
+    d3d9.forceSwapchainMSAA = 0     <- fuera: ya es el valor por defecto
+    numCompilerThreads = 6          <- 4, como el MK
+
+Respaldo del anterior: logs/console/sync0-run/dxvk.conf.jkpro-60
+Reversion: volver a subir ese archivo a
+    /data/Alice/Game/Alice2/Binaries/Win32/dxvk.conf
+No hace falta pkg: DXVK lo lee en cada arranque.
+
+SIGUIENTE EN LA LISTA (si esto va bien)
+---------------------------------------
+1. Quitar DXVK_FRAME_RATE=60 del perfil: el MK no lo usa, confia solo en
+   presentInterval=1. Requiere recompilar el title (pkg).
+2. Su wineserver.prx y wowblur.prx tienen hashes distintos a los nuestros
+   aunque salen de la misma rama (native247-wine-source). No se tocan sin
+   una razon concreta.
+3. Su dxvknative.prx (4336128 bytes) es otra compilacion de la nuestra
+   (4404304). No se mezcla con el cliente JkPro de 6,8 MB.
+4. DXVK_PS4_NET_CACHE=3 solo lo menciona su launcher: ningun .prx lo lee.
+   Inerte, no se copia.

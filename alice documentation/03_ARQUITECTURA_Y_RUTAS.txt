@@ -1,0 +1,174 @@
+ARQUITECTURA Y RUTAS
+====================
+
+RUTAS EN LA PC
+--------------
+Raiz del proyecto:
+    ~/alice
+
+Copia PC del juego:
+    ~/alice/Alice Madness Returns FULL GAME PC
+    ~/Descargas/Alice Madness Returns/Original
+
+Copia de trabajo del juego:
+    ~/alice/build/alice-pc-working/Game/Alice2
+
+Arbol del titulo (codigo del launcher y build):
+    ~/alice/build/alice-title/native298-package277
+
+Codigo principal del launcher:
+    .../prospero/native/wine64_main.c
+
+Render del launcher:
+    .../prospero/src/pw_launcher_render.c
+    .../prospero/src/pw_launcher_render.h
+
+Font atlas generado:
+    .../prospero/src/pw_font_atlas.h
+
+Pad/XInput del launcher:
+    .../prospero/native/pw_wine_display.c
+
+Parser de perfiles:
+    .../prospero/src/pw_game_profile.c
+    .../prospero/src/pw_game_profile.h
+
+Capacidades de env:
+    .../prospero/src/pw_wine_start.h
+
+Proyecto de empaquetado:
+    ~/alice/projects/alice-ps4
+    pkg-stage/
+    scripts/
+    config/
+    profile-seed/
+
+Stage final del pkg:
+    ~/alice/projects/alice-ps4/pkg-stage
+
+Salida de pkgs:
+    ~/alice/out
+
+Logs locales:
+    ~/alice/logs/console/<nombre-sesion>
+
+Repositorios:
+    ~/alice/repos/JkFlow
+    ~/alice/repos/Jk4Speed
+    ~/alice/repos/JkPro
+    ~/alice/repos/MadnessPatch
+    ~/alice/repos/WinePS4
+    ~/alice/repos/ps4-kit
+    ~/alice/repos/upstream
+
+Runtimes locales:
+    ~/alice/runtime/JkFlow-1.00-gp4
+    ~/alice/runtime/Jk4Speed-1.11-gp4
+    ~/alice/runtime/WinePS4-v00.71
+    ~/alice/out/wineps4-extracted
+    ~/alice/out/jkpro-extracted
+
+RUTAS EN LA CONSOLA
+-------------------
+Juego:
+    /data/Alice/Game/Alice2/Binaries/Win32/AliceMadnessReturns.exe
+    /data/Alice/Game/Alice2/Binaries/Win32/d3d9.dll
+    /data/Alice/Game/Alice2/Binaries/Win32/dinput8.dll
+    /data/Alice/Game/Alice2/Binaries/Win32/dxvk.conf
+    /data/Alice/Game/Alice2/Binaries/Win32/dxn_arm.txt
+    /data/Alice/Game/Alice2/Binaries/Win32/gamecontrollerdb.txt
+    /data/Alice/Game/Alice2/AliceGame/Config/DefaultEngine.ini
+    /data/Alice/Game/Alice2/AliceGame/Config/DefaultInput.ini
+
+Prefijo Wine:
+    /data/prospero-win/prefixes/blur-native248
+
+Config del juego dentro del prefijo:
+    /data/prospero-win/prefixes/blur-native248/drive_c/users/Alice/Documents/My Games/Alice Madness Returns/AliceGame/Config
+
+Ajustes compartidos:
+    /data/prospero-win/alice-settings/Config
+
+Logs:
+    /data/prospero-win/logs/deep.log
+    /data/prospero-win/logs/AliceMadnessReturns_d3d9.log
+    /data/prospero-win/logs/wowprospero.log
+
+Idioma:
+    /data/prospero-win/alice-language.txt
+
+FPS toggle:
+    /data/prospero-win/alice-fps.txt
+
+Marcadores:
+    /data/prospero-win/alice-nomovies
+    /data/prospero-win/alice-autoname
+    /data/prospero-win/alice-no-spinner
+
+Paquetes:
+    /data/pkg/IV0000-ALIC00001_00-ALIC000010000000-*.pkg
+
+FTP:
+    <console-ip>:2121 (historico)
+    <console-ip>:2121 (ultimo conocido)
+    usuario anonymous, sin password
+
+STACK ACTUAL
+------------
+PS4 homebrew title con eboot.bin y PRX:
+    eboot.bin -> arranca el title.
+    sce_module/relocated_wine_app.prx -> codigo del launcher + Wine relocalizado.
+    sce_module/ntdll.prx, wineserver.prx, wow64native.prx, wowblur.prx,
+    winevulkan.prx, dxvknative.prx, libvulkan.prx, win32u.prx -> runtime Wine
+    adaptado a PS4/PS5.
+
+Juego:
+    AliceMadnessReturns.exe es PE32 de 32 bits.
+    Se ejecuta dentro de Wine wow64 con cpu=native.
+    DLL overrides: d3d9=n,dinput8=n.
+    d3d9.dll es el cliente nativo de JkPro, no el de Jk4Speed.
+    MadnessPatch es dinput8.dll y se carga como nativo desde la carpeta del juego.
+
+DXVK:
+    Cliente d3d9.dll hash 08cab072... (JkPro).
+    Servidor dxvknative.prx hash 86e62a08... (enc17).
+    dxn_arm.txt con "oneshot" activa el modo nativo.
+    Variables DXVK_PS4_NATIVE=menu y familia NATIVE_* activan encode/present
+    asincrono y batching.
+    Framegen desactivado: no hay DXVK_PS4_FRAMEGEN.
+
+CONTENIDO DEL PKG
+-----------------
+sce_sys:
+    icon0.png, pic0.png, pic1.png, param.sfo, keystone.
+sce_module:
+    runtime Wine y PRX del title.
+win/wine/lib/wine:
+    DLLs y modulos del runtime, incluyendo DXVK y copia de dxvknative.prx.
+ui:
+    lang.bin, loading.bin, sword.bin, cross.bin, font.bin.
+seed245:
+    prefijo semilla para primera instalacion.
+    El END del seed.idx debe coincidir con el hash que lleva el title PRX.
+
+DATOS FUERA DEL PKG
+-------------------
+ALICE_PKG_GAME=0: el juego no va dentro del pkg. Vive en /data/Alice/Game.
+La razon es tamano y flexibilidad: el pkg queda ~548 MB en vez de varios GB.
+
+IDENTIDAD
+---------
+Title ID: ALIC00001
+Content ID: IV0000-ALIC00001_00-ALIC000010000000
+PARAM.SFO: CATEGORY gd, APP_TYPE 1, TITLE "Alice: Madness Returns".
+
+FLUJO DE ARRANQUE
+-----------------
+1. eboot.bin autocarga el seed245 (si hace falta) y monta el runtime.
+2. wine64_main.c abre VideoOut y el pad.
+3. Muestra el selector de idioma propio con fondo y assets UI.
+4. Guarda idioma y FPS toggle.
+5. Restaura configs compartidas y fuerza video/AA.
+6. Compone el perfil alice-direct y arranca Wine con el exe del juego.
+7. Muestra el panel de carga hasta el primer frame del juego.
+8. Wine/DXVK nativo presenta a 1920x1080 y ~60 fps reales.

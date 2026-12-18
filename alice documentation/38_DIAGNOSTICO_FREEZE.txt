@@ -1,0 +1,608 @@
+DIAGNOSTICO DEFINITIVO DEL CONGELAMIENTO (diag1) — 10/12/2026
+================================================================
+
+RESULTADO diag1.pkg (PRX instalado d3c7188d... en la sesion,
+hash de sandbox leido 3f79328c... por la copia instalada)
+----------------------------------------------------------------
+El volcado kernel-view FUNCIONA: 4 bloques [guard] en deep.log
+(t=27.3 carga, t=36.0 carga de nivel, t=529.4 y t=536.1 en partida).
+Resumen por bloque:
+  t=27  (carga):        24 threads: 3 running, 0 ready, 21 asleep
+  t=36  (carga nivel):  24 threads: 2 running, 0 ready, 22 asleep
+  t=529 (partida):      52 threads: 4 running, 0 ready, 48 asleep
+  t=536 (partida):      52 threads: 4 running, 0 ready, 48 asleep
+SIEMPRE: 0 ready-with-no-core, 0 kernel locks, 0 STARVED.
+El unico hilo que consume CPU de forma continua en t=529/536 es
+  wine-ps4 tid 101183: ~490 ms de CPU en 500 ms (un nucleo entero),
+  mas 101172/101171 despertando en 'select' (+35 ms), dxvk (101151)
+  y wine-ps4 101150 con +17/+30 ms residuales.
+El wineserver (101122, prio 699) esta en kqread con +7-12 ms: vivo
+pero casi idle. Los hilos dxvk-cs/queue/submit duermen en ucond
+sin consumir nada entre las dos lecturas.
+
+LECTURA (con los datos del kernel, no hipotesis)
+-------------------------------------------------
+1. NO es hambre de CPU: ningun hilo queda READY sin nucleo. El
+   scheduler no tiene a nadie esperando listo; todos duermen.
+2. NO es un kernel lock: 0 threads on_lock en los 4 bloques.
+3. NO es el wineserver bloqueado: kqread/sbwait 0 s, despierta y
+   responde (+ms en cada bloque). Esta esperando trabajo, no muerto.
+4. El patron es: TODA la cadena de gameplay/render dormida a la vez
+   (wine-ps4 en sbwait/ucond de 5-500 s, dxvk-* en ucond 5 s)
+   mientras UN hilo (101183) gira a nucleo completo. Eso es una
+   espera perdida en cadena: el que debe senalar duerme en sbwait
+   (espera de socket/pipe del servidor) y el que gira no produce
+   la senal que los demas esperan. Al rato algo lo despierta
+   (timeout o el propio giro alcanza el sitio) y todo continua.
+5. Los parones cortos de 1.5 s (t=529, 536) muestran el mismo cuadro
+   que el largo: no hay dos fallos distintos, hay uno solo con
+   duraciones variables segun cuando llegue el wake tardio.
+
+POR QUE EL WATCHDOG 0680/0980 NUNCA SE VIO (causa raiz, cerrada)
+-----------------------------------------------------------------
+- El wineserver.prx del pkg YA trae 0680+0980 (strings
+  "wine-ps5: guest tid=... eip=... esp=... ebp=..." presentes).
+- Pero builds lo apagaban dos veces:
+  a) build-title-alice.sh: PW_WINE64_WAIT_WATCHDOG=0 -> la env
+     WINE_PS5_WAIT_WATCHDOG=1 nunca llegaba (el default del codigo
+     del titulo es 1, el script lo forzaba a 0).
+  b) Aunque llegara, 0680/0980 escriben con fprintf(stderr) dentro
+     del proceso wineserver; el sink __wine_ps5_set_output_sink
+     solo intercepta la salida de ntdll (cliente). fd 2 en este
+     kernel: dup2->EPERM (documentado en el propio titulo:
+     fd_capture=skipped). Salida perdida en todos los casos.
+- diag1 ya pone el flag a 1 y vuelca por pw_guard (deep.log):
+  el bloque [guard] ES la vista equivalente a nivel de kernel.
+
+SIGUIENTE PASO (con el dato encima de la mesa)
+----------------------------------------------
+El hilo que gira (101183, ~490ms/500ms) es el sospechoso operativo:
+esta en el sitio equivocado o esperando una respuesta que el
+servidor no le da porque duerme en sbwait. Para nombrarlo hacen
+falta sus registros WoW64 (eip/esp) = el dump de 0980, que exige
+recompilar solo server/thread.o con salida a fichero en
+/data/prospero-win/logs/wine-watchdog.log (sin depender de fd2).
+No hay objetos retenidos native247/native248 en disco local
+(solo tools/), ni arbol Wine 490f6d5 clonado: recompilar el
+wineserver entero desde repos/upstream/prospero-win-* + Wine
+490f6d5 + scripts build_wine_ps5.sh es viable pero pesado
+(clona Wine, aplica 184 parches, configura freebsd11 con
+prospero-clang de orbis-win/build/ps4-wine-sdk).
+Alternativa sin recompilar Wine: muestrear con el propio titulo
+los TEB64 de interesting tids (101183) via el descriptor de
+ntdll ya cargado: leer WOW64_TLS_CPURESERVED igual que hace
+dump_guest_stack, desde el proceso del titulo. Es mas trabajo
+de codigo en el titulo, pero no toca el runtime de produccion.
+
+DIAG2 Y DIAG3 (10/12/2026)
+--------------------------
+diag2 (scan guestcpu por mapas): found=0 en los 5 stalls.
+La cabecera WOW64_CPURESERVED no aparece con size 0xcc en mapas
+commited escaneados por paginas. El hilo caliente se confirma:
+  partida: tid unico con ~490-517 ms CPU / 500 ms ventana,
+  resto dormido (sbwait/ucond), 0 ready, 0 kernel locks.
+  En carga (t=27/36): el caliente es otro (tid orbis 101273,
+  +408/+490 ms) -> el giro no es exclusivo de partida; en carga
+  tambien hay un hilo a nucleo casi completo.
+diag3 (b483f59a...): barrido por 4 bytes en rangos legibles
+amplios buscando machine 0x14c + eip/esp saneados, hasta 64
+candidatos con stack de 8 palabras. Pendiente de instalar/probar.
+Si tambien da 0: la CPU area no lleva cabecera 0xcc visible o vive
+en el area WoW64 del proceso invitado con otro layout; siguiente
+paso honesto: recompilar solo server/thread.o con salida a
+fichero (requiere arbol Wine 490f6d5 + prospero series, no retenidos).
+
+DIAG3 DESCARTADO Y DIAG4 (10/12/2026)
+------------------------------------
+diag3: 64 candidatos falsos (cpu=0x110b40..., eip=esp=ebp=014c014c).
+El patron machine 0x14c matchea la constante inmediata en codigo.
+Ademas usaba offsets CONTEXT mal: correctos desde cpu+4 son
+Ebp +0xb4, Eip +0xb8, Esp +0xc4 (no ebp +0xc0 ni esp +0xc8).
+Sesion diag3 en vivo (t hasta 383): sigue congelado segun usuario.
+PW_PERF 59fps es enganoso: perf_frame() se llama incondicional en
+el bloque submit_done del loop del titulo (wine64_main.c:3452),
+cuenta iteraciones, no presents DXVK. Evidencia real del freeze:
+dxvk-cs/queue/submit dormidos en ucond con slptime 120s en el
+bloque t=375, audio audible parado desde t=257 (18704 clavado,
+grains de silencio siguen), hilo 101528 +503.7ms CPU/500ms,
+101505 +280.8ms. vk_shown=33 y sink_calls=63 clavados NO prueban
+freeze (son contadores del presenter GDI del titulo, a cero/parados
+cuando Vulkan posee la pantalla). d3d9_age tambien engana: el log
+DXVK solo escribe al arranque.
+diag4 (892ff06c...): escaneo de TEB64 validados (ClientId
+UniqueProcess==pid o <0x10000, UniqueThread saneado,
+StackLimit<StackBase paginado y legible via VirtualQuery,
+TlsSlots[CPURESERVED]=TEB+0x1480+8 -> cabecera machine 0x14c,
+CONTEXT con offsets correctos, esp legible). Maximo 1 escaneo
+cada 900 ticks (15 s), solo al entrar en stall. Helper
+pw_diag4_ptr_readable file-scope. pkg subido como diag4;
+/data/pkg limpio a 3: perf24, perf25, diag4.
+HIPOTESIS LOGGING (10/12/2026) — DESCARTADA como causa raiz
+----------------------------------------------------------
+perf25 (sin guard/guestcpu/watchdog): freeze 31.9s y 26.6s igual.
+perf-threads6: mismo logging del titulo (5.5 lineas/s, 3030 PW_PERF,
+1488 alive), 1529 s con CERO stalls. Mismo log, sin freeze => el
+heartbeat/PW_PERF no causa el freeze.
+Lo que SI es carga diag-only: watchdog 0680 cada 2 s en el
+wineserver (fprintf por hilo + scan de CS, salida stderr no
+capturable) + ps4_kstate_report en cada stall + escaneos guestcpu.
+Puede alargar un stall iniciado, no crea el freeze (perf25).
+diag4 reconstruido con PW_WINE64_WAIT_WATCHDOG=0 en
+scripts/build-title-alice.sh. Pendiente aislar: threads6 llevaba
+DXVK_FRAME_RATE=60 en env del perfil; perf13+ solo presentInterval.
+PATRON EN TODAS LAS SESIONES (10/12/2026, analisis cruzado)
+------------------------------------------------------------
+- 31 sesiones con deteccion: TODAS acaban con stall >10s o abierto.
+  Limpias con deteccion y >200s: ninguna.
+- Primer stall largo: t=29..38s en 19 sesiones (tras entrar en
+  partida). Duraciones: cluster 30.8-32.0s x24, 25s x1 sesion,
+  14.6s x2 exactos en diag4, 12.8, 36.8 (perf12), 64.7 (fps30).
+  El detector tarda ~5 muestras (5s) en abrir y ~1s en cerrar:
+  duraciones reales ~4s menos. Clusters sugieren timeouts de
+  espera del orden de 10/25s con reintentos, no un crash.
+- Guard (diag1-4, siempre): 1 hilo wine-ps4 a +475..503ms/500ms,
+  0 ready sin nucleo, 0 kernel locks, dxvk-* dormidos (slptime
+  120s+), wineserver en kqread respondiendo. En carga el que gira
+  es un hilo orbis de IO. Revive solo siempre.
+- Indistinto de: fps 30/60, presentInterval 1/2, RR 0882 on/off,
+  watchdog on/off (diag4), logging/guard on/off (perf25).
+- threads6/native-run NO son prueba limpia: anteriores al
+  detector (sin cpu_d ni PW_GAME_STALL); solo se verifica HUD.
+- diag5 (acaf9f5b...): TEB por etapas con contadores y nearmiss.
+  watchdog=0 heredado. Subido a /data/pkg; borrado perf24.
+RE-REVISION BASICA (10/12/2026): AUTOSAVE DESCARTADO COMO DISPARADOR
+--------------------------------------------------------------------
+Sesion diag4 (perfil hhhhh): checkpoint .sav (93KB) en t~376 y
+ProfileList en t~376; onsets en 38/154/420/456. No coinciden.
+1er freeze en carga (24 hilos), antes de cualquier save.
+Reclasificacion: el ~30.9s de t~31-62 en casi todas las sesiones
+es la carga inicial (HDD, ~1 nucleo): el detector lo marca, pero
+en parte es carga legitima. Los freezes graves en partida son
+los de ~13-15s medidos (~10s reales; el detector abre ~5s tarde
+y cierra ~1s tarde). perf16 se dio por perfecto con 215s: corto.
+Descartes ya activos en diag4 y congela igual: peliculas off
+(alice-nomovies), bUseBackgroundLevelStreaming=False forzado,
+watchdog=0, sin logging extra relevante.
+perf26 = perf25 + DXVK_FRAME_RATE=60 en env VIVA (delta threads6
+nunca aislado; el codigo lo ponia a 0 y habia una copia muerta en
+un if(0) con framegen) + sin guard/scan. Arbol revertido a diag5
+tras compilar. Sin toggle de autosave en INIs (CheckPointManager
+es solo lista de mapas; exe sin strings autosave).
+INVENTARIO DE RECURSOS (10/12/2026) + PERF27
+--------------------------------------------
+CPU: 7 cores (mask 0x7f; seventh-core request no-op),
+thread_scheduling=0 (RR off; on daba freeze 257s), todo a
+prioridad 700. DXVK numCompilerThreads=4 (threads6: 6).
+RAM unificada (sesion perf26 congelada): dmem_peak 1.20GB,
+heap_peak 793MB, flexible_free 213MB, dmem_failures=0.
+UE3 forzado: PoolSize=224 (default juego 140; era threads6 256),
+TEXTUREGROUP LODBias=1 (default 0), Min/MaxTimeToGuaranteeMinMip
+2/12, bUseBackgroundLevelStreaming=False (default True),
+MaxPhysicsSubsteps=3, sombras dinamicas fuera (256/1024), decals
+off, Skeletal/Particle LODBias=2, DetailMode=1, MaxAnisotropy=8.
+DXVK: sin maxAvailableMemory, ScreenPercentage 66.6% (720p int.).
+Sospechosos: tier de streaming (pool+LODBias+bg streaming off)
+pone mas IO asincrono en el camino critico; 0 fallos de memoria.
+Ojo: threads6 no prueba ausencia de freezes (anterior al detector
+y su PW_PERF cuenta iteraciones del loop, no presents).
+perf27 = perf26 (FRAME_RATE=60, sin guard/scan) + recursos era
+threads6: PoolSize=256, LODBias=0, bgStreaming=True,
+numCompilerThreads=6. Arbol restaurado a diag5 tras compilar.
+PERF28 (10/12/2026): como perf27 pero PoolSize=140 (default del
+juego en BaseEngine.ini) en vez de 256. numCompilerThreads=6,
+bgStreaming=True, LODBias texturas=0, DXVK_FRAME_RATE=60.
+perf27 borrado de /data/pkg.
+PERF29 (10/12/2026): como perf28 + sombras desactivadas por
+defecto de verdad: MaxShadowResolution=0 y
+MaxWholeSceneDominantShadowResolution=0 (ya estaban
+DynamicShadows=False, bAllowWholeSceneDominantShadows=False y
+LightEnvironmentShadows=False). Quedan las lightmaps estaticas
+(eso es iluminacion horneada, no shadowmaps dinamicos).
+perf28 borrado de /data/pkg.
+PERF29 TAMBIEN CONGELA (10/12/2026): stall abierto en t=267.2 en
+partida (captura ~t=284, cpu_d 1422-1873, audible clavado en
+27833). dmem_peak 1.016GB (PoolSize140+sombras0 aplicados).
+Descartados como cura: logging, watchdog, autosave (sin correlacion
+de mtimes), DXVK_FRAME_RATE=60, recursos threads6 (pool/streaming/
+compiler threads), sombras a 0, peliculas off, bgStreaming ambas
+vias. Siguiente: diag5 (TEB por etapas) a identificar subsistema.
+DIAG5 RESULTADO + DIAG6 (10/12/2026)
+-----------------------------------
+Sesion diag5 de 2061s: solo stall de carga (31.3s) y freeze nuevo
+abierto en t=2050.7 (seguia congelado en la captura, scan en
+curso). guestteb5 en t=24: scanned=60384869 maps_r=3109 c1=
+231372 c2=4016 c3=45 c4=0. Nearmiss en region baja (0x21xxxx)
+falsos positivos de codigo/datos: los TEB64 no estan en la region
+baja escaneada (~480MB; la enumeracion se cortaba en el primer
+hueco sin mapear). El scan de t=2051 seguia corriendo 10s despues
+(en partida hay muchos mas mapas).
+diag6: enumeracion continua tras huecos hasta 0x10000000000,
+firma Self (+0x30) y ClientId==getpid exacto, slots TLS 0..15,
+cap 400M offsets, hiaddr logueado. Subido; borrados diag5/perf29.
+DIAG5 REVIVAL + DIAG6 v2 (10/12/2026)
+------------------------------------
+Sesion diag5: carga 31.3s, luego ~2000s sin stalls, freeze en
+2050.7 (16.6s medidos, contaminados: el scan guestteb5 en partida
+tarda ~15s: scanned=292394230 maps=10614 c1=609250 c2=8286
+c3=168 c4=0) y otro en 2083.2 (16.6s, idem). Hot tid 102087
++446.8ms. Audible clavado de t=2047 a t=2118.
+diag6 v2: escaneo en 2 pasadas (VA alta host >=0x800000000
+primero, luego baja), cap 600M offsets. Subido como diag6.
+Ojo: el scan puede bloquear el loop del titulo decenas de
+segundos en stall; el combo de salida puede no responder,
+salir por boton PS.
+DIAG6 (10/12/2026): enumeracion llega a hiaddr=0x6fffffe54000,
+maps_r=6591 en carga, scanned=82854953, cself=169 cpid=1250
+(getpid=100) cstack=12 ctls=0. Candidatos self=1 en VA host
+0x8001c4b98..0x8001c70f8 con tls0/tls1 a 0x8000f9xxx: morian en
+nearmiss-stack (slim>sbase) antes de mirar TLS. Hipotesis: Wine
+no rellena StackBase/Limit en la TEB64.
+DIAG7: TLS primero (slots 0..15, machine 0x14c), stack solo dato;
+cap 300M offsets. Subido como diag7; borrado diag6.
+EL USUARIO SENALA EL AUTOGUARDADO (10/12/2026) + PERF30
+-------------------------------------------------------
+Sesion diag6 perfil gghh: ultimo .sav OK en t~303, cadena de
+freezes desde t~359 cada ~50s (359/405/454/508+), ningun save
+escrito desde 303. Compatible con guardado que cuelga y se
+reintenta tras cada revival. Sin toggle en INI (CheckPointManager
+= solo lista de mapas). Los freezes de CARGA (t~38) no pueden
+ser autoguardado (aun no hay save): mismo mecanismo de fondo
+probable (completions de IO asincrono perdidas: streaming y
+checkpoint comparten via).
+PERF30 = perf25 sin guard/scan + CheckPoint en solo lectura
+tras restore (chmod 0555/0444, log "checkpoints bloqueados").
+Si en partida deja de congelar en checkpoints -> confirmado y
+a buscar fix del camino de escritura; si congela igual ->
+autoguardado exonerado, queda diag7 para la pila.
+PERF30 v2: el primer build fallo (helper tras la llamada) y se
+subio por error el PRX de diag7 como perf30; corregido con helper
+antes de la funcion y rc verificado. Resubido.
+PERF30: CHECKPOINT PASADO SIN FREEZE (10/12/2026)
+-------------------------------------------------
+Sesion perf30 (checkpoints bloqueados n=37): t=256s, solo stall
+de carga (30.8s) + micro 1.0s. Usuario confirma que paso el
+checkpoint que antes congelaba. Ningun .sav escrito (bloqueo ok).
+NO concluyente aun: la cadena diag6 empezo en t~359 tras save en
+303; hacen falta 20-30 min y varios checkpoints. Ojo: en perf30
+el progreso NO se guarda (saves bloqueados).
+Si se confirma: perf31 = checkpoints redirigidos a RAM/tmp con
+sync a SavedData al salir (guardar sin el camino que cuelga), o
+mantener bloqueo + export manual. Queda el stall de carga
+(streaming), mecanismo hermano pero separado.
+PERF30 TAMBIEN CONGELA EN CHECKPOINT (10/12/2026)
+-------------------------------------------------
+Sesion perf30: checkpoints bloqueados n=37, ningun .sav escrito.
+Freeze con onset ~t=496 (cpu_d 3000->1300), audible SIGUE
+avanzando durante el freeze (a diferencia de freezes previos).
+Conclusion: el momento checkpoint dispara el giro aunque la
+escritura falle al instante. Candidatos: bucle de reintento del
+guardado en el exe, trabajo de serializacion previo a escribir,
+o streaming de la zona que coincide con el volumen checkpoint.
+PERF31 = diag7 completo (guard+guestteb7) + bloqueo de escritura:
+la pila del hilo que gira en el freeze de checkpoint dira el
+subsistema. Arbol restaurado a diag7 tras compilar.
+CONSUMO EN EL ONSET DE CHECKPOINT (perf30, t~496): sin pico.
+flexible_free identico (218112K) antes/despues, dmem_peak y heap
+sin cambio, 0 fallos; cpu_d CAE de ~3050 a ~1300 ms/s. No es
+saturacion de CPU/RAM: es un hilo esperando/girando durante el
+trabajo extra del checkpoint (serializar + volcar + flush),
+con el resto dormido. perf31 (bloqueo + guestteb7) en curso.
+MADNESSPATCH + REA: LA CAUSA TIENE NOMBRE (10/12/2026)
+-----------------------------------------------------
+MadnessPatch (Wemino, open-source) "Crashes and Infinite Loading
+Fix": race conditions en transiciones de mapa; su fix acota con
+un presupuesto por hilo un bucle de cadena hash sin limite
+(HashLoopEntry v1 = 0x47C049, coincide EXACTO con nuestro exe).
+AtomicSaves: escribe a .tmp + FlushFileBuffers + ReplaceFile
+(anti-corrupcion, no anti-cuelgue).
+REA en nuestro exe (45431c08): dos copias del bucle:
+FUN_0047c000 (stride 0x5c, next +0x54, exit 0x47c095, back-edge
+0x47c090, 3 callers) y FUN_0047bed0 (stride 0x54, next +0x4c,
+exit 0x47bf65, back-edge 0x47bf60, 14 callers). EBX=tabla,
+[EBX+4]=Elements.Num, ESI se recalcula en el head (no sirve de
+contador). Sin caves >=21B en el fichero.
+PERF32 = parche runtime desde el titulo (sin tocar el exe ni su
+hash): pagina RWX propia en hueco VA bajo, stubs con presupuesto
+sharded por UniqueThread (fs:[0x24] & 0x3fc), JMP rel32 en
+entry+3 y back-edge de ambos sitios. Log: "hashpatch: N/2".
+PERF32 CRASH CE-34878-0 (10/12/2026): fault addr=0x47c04c en
+t=4.36s dentro de alice_patch_hash_loops: parcheo la VA del exe
+antes de que el loader la mapeara (pw_wine_start_environment
+vuelve antes del mapping). Stub page 0x1600000 si se creo.
+PERF33: espera activa (600 x 50ms) hasta que las paginas del exe
+sean legibles y los bytes coincidan antes de parchear.
+PERF33: 0/2 (10/12/2026). El poll en el hilo principal bloqueo el
+titulo 61s (pantalla negra; arranque percibido 126s) y el loader
+no mapeo el exe hasta despues del timeout (mmap despega en t=71).
+PERF34: mismo parcheo desde pthread en segundo plano, espera
+180s. El titulo ya no se bloquea.
+PERF34: 2/2 PERO BOOT COLGADO (10/12/2026). Parcheo aplicado en
+t=4.8s durante el loader; arranque atascado (mmap=706, images=68,
+vk_shown=0, cpu_d~90 a t=200). Interferencia con fase loader.
+PERF35: el hilo espera alice_guest_ready (primer frame
+presentado: shown||vulkan_frames.shown en heartbeat) antes de
+mapear stubs ni parchear. PRX 232b3726. Arbol a diag7.
+PERF35: 0/2 "sin hueco VA" (10/12/2026). Boot normal (~63s a
+primer frame, sin pantalla negra: el hilo aparte funciona),
+pero a tiempo de menu el heap del guest ya fragmento la VA y
+no queda gap >=64KB bajo 0x70000000.
+PERF36: reservar la pagina de stubs al inicio del hilo (hueco
+temprano enorme, como perf33/34 que si la crearon) y parchear
+solo tras guest_ready. Gap minimo 0x2000.
+PERF36: 1/2 (10/12/2026). Sitio bed0 parcheado ok; sitio c000
+omitido a los 30s: su pagina aun no se habia materializado
+(demand paging: la funcion no se habia ejecutado todavia en esa
+sesion; bytes aun no legibles). El exe en stage/archivo coincide
+(45431c08, bytes verificados).
+PERF37: poll por sitio hasta 1h (bed0 primero, c000 despues). Al
+materializarse la pagina (primera llamada, incluso dentro de un
+freeze), parchea y el back-edge rompe el giro en la vuelta
+siguiente (contador shard a 0 -> dec -> JS exit).
+PERF36 FREEZE CON CPU BAJA (10/12/2026): onset t~231.4 exacto
+con sink_calls 79->80 (transicion al pulsar Start), cpu_d cae
+a ~270-730 y no revive en 75s+. Firma distinta (sin giro):
+sospecha de not-found falso por presupuesto bed0 mal leido
+([EBX+4] validado por MadnessPatch solo para c000).
+PERF38: parchea SOLO c000 (poll 1h hasta materializar pagina).
+bed0 queda sin parchear hasta confirmar su layout con REA.
+PERF38: CHECKPOINTS PASADOS SIN FREEZE (10/12/2026)
+---------------------------------------------------
+Sesion perf38 t=491: solo stalls de carga/micro. Saves escritos
+(bbbb .sav t~471, .bak t~235). Sitio c000 aun sin parchear: su
+pagina no se ha materializado (FUN_0047c000 no ejecutada aun en
+esta sesion; poll de fondo hasta 1h). bed0 SIN parchear y sin
+problemas hasta aqui (vs freeze CPU-baja de perf36 en t=231).
+Pendiente: transiciones de nivel/capitulo en perf38.
+PERF38 CONGELA CON SITIO0 SIN PARCHEAR (10/12/2026): onset
+t~531, cpu_d ~1250-1350 (giro clasico), tras checkpoints limpios
+en t~235/471. El poll de 1h nunca logro parchear c000: la puerta
+pw_diag4_ptr_readable (prot&1 via VirtualQuery en VA exacta)
+falla para esa pagina aunque este ejecutandose.
+PERF39: puerta "presente" (VirtualQuery en VA o base de pagina,
+sin prot) + diagnostico de una pasada (campos query + hex).
+DIAG8 CONSOLIDADO (10/12/2026): a peticion del usuario, fin de
+los builds de una variable a ciegas. Un solo build con: guard
+(estados de hilo), guestteb7 (pila del hilo caliente), hashpatch
+c000 con puerta present + diag de query, y savwatch (mtime/size
+de saves cada 10s en el mismo log). Un freeze lo responde todo.
+Quedan en /data/pkg: perf25 y diag8.
+PERF38 FREEZE #2 (10/12/2026): begin 1045.9 dur 21.5s, onset
+~1042. Saves bbbb: .sav/.PSD en t~1035 (7s antes del onset),
+.bak t~937, CFG t~1003. Freeze #1 (t~531) sin save cercano
+(ultimo en 471): posible intento de guardado colgado sin
+escribir. El procesamiento de checkpoint dispara el freeze
+(perf30: incluso con escritura bloqueada).
+DIAG8 v2: savwatch cada 1s (resolucion de correlacion ~1s).
+DIAG8 CAPTURA + CRASH PROPIO (10/12/2026)
+----------------------------------------
+savwatch: checkpoint .sav/.PSD en t=237.29. Onset freeze
+~t238 (stall flag 242.47). Guard: hilo principal tid 100032
++482.8ms/500ms, dxvk-* dormidos 6s, 1 en kernel lock 'process'.
+guestteb7 scan deref una pagina reservada -> syscall fault
+0xc0000005 a t=244.04 -> CE-34878 (crash del diagnostico, no
+del juego). MP confirmado activo en consola (dinput8 strings
+MadnessPatch, 1699328 bytes): c000 ya parcheado por el; bytes
+diag entry=30 7a 90 74 44 son su JMP+NOP.
+PERF40: guard+savwatch sin scan guestteb; parche solo bed0 con
+presupuesto fijo 4M (sin depender de [ebx+4]); sin tocar c000.
+PERF40: BOOT COLGADO 99% (10/12/2026). Parcheo bed0 en t=67.79,
+al primer frame (spinner de carga): en vuelo una busqueda entro
+al back-edge parcheado con contador shard a 0 -> dec -> JS exit
+(not-found falso) y la carga espero para siempre. vk_shown
+avanza lento, mmap congelado, cpu_d~200.
+PERF41: contadores pre-rellenados a 0x400000 + parcheo 20s tras
+guest_ready (carga terminada, en menu).
+PERF41: FREEZE CPU-BAJA TRAS PARCHEO BED0 (10/12/2026). Parcheo
+ok en t=83.12 (guest_ready+20s, contadores prellenados); onset
+~t84-88 al iniciar partida, cpu_d~590, audible clavado. Segunda
+vez que tocar bed0 convierte el freeze en bloqueo sin revival
+(perf36 t=231). Conclusion: no parchear bed0 (sus callers no
+toleran el not-found); el giro clasico se revive cuando la race
+de insercion termina.
+PERF42: solo diagnostico seguro: guard + savwatch 1s + scan
+guestteb7 con puerta committed (flags&0x10). Sin parcheo nuestro
+(MP ya parchea c000 y da iconos PS).
+PERF41 FREEZE #2 (10/12/2026, misma sesion relanzada): onset
+t=157.7 exacto con sink_calls 77->104 en 1s; cpu_d 3494->240,
+audio clavado, guard sin ningun hilo >120ms (bloqueo, no giro),
+savwatch sin escrituras en esta sesion. Tercera correlacion
+bed0-parcheado <-> freeze CPU-baja (perf36 t231, perf41 t88,
+perf41 t157). Bed0 queda ABANDONADO como objetivo de parcheo.
+PERF42 lista: guard + savwatch + scan committed-only, sin
+parcheo nuestro (MP cubre c000).
+PERF42 CRASH TAMBIEN (10/12/2026): CE-34878 a t=27.16 durante el
+scan guestteb7 del stall de carga (24 hilos), syscall fault
+0xc0000005 rip 0x800924eb9. Ni con puerta committed es seguro:
+el scan dereferencia candidatos TLS/esp de estructuras host.
+Scan de TEBs ABANDONADO para siempre (siempre found=0).
+PERF43: guard + savwatch 1s, sin scan, sin parcheo nuestro.
+MadnessPatch activo cubre c000 + iconos PS.
+PERF43: 2 CHECKPOINTS LIMPIOS (10/12/2026). savwatch detecta
+escrituras en t=201.7 y t=245.5 (perfil fvvbnn) sin stall ni
+caida de cpu_d alrededor. El freeze es probabilistico (race):
+no todo checkpoint congela. Sesion sana en t=260.
+PERF43 MICRO-FREEZES EN CADENA (10/12/2026): stalls 1.5s en
+639.6/646.3/653.0 (cadencia 6.7s), mismo hilo tid101646 girando
+(+412ms y luego +517ms), dxvk-* dormidos desde ~635, ultimo
+save en t=628. Tras los micros la cpu queda ~1900 (borde) y el
+audio clavado: el juego no recupera del todo entre caminatas.
+PERF44: scan guestteb7 con guarda de rango en puntero candidato
+(<0x80000000) + committed-only (hipotesis del crash x2 en scan:
+VirtualQuery/deref sobre punteros basura tipo 0xffffffff).
+FTP NUEVA (11/12/2026): <console-ip>:2121 (GoldHEN v2.2).
+Sesion perf43 en t=871 sana; micros en 639/646/653/682/703 con
+tid101646 girando (+629.9ms en guard de t=704); ultimo save
+registrado por savwatch en t=628. Pendiente: perf44 para pila.
+PERF45 (11/12/2026): bed0 con presupuesto-reinicio (nunca
+not-found: agotar Num = ciclo probado -> reinicia caminata con
+presupuesto recargado) + compare inline sin CALL por nodo.
+Solo tras guest_ready+20s, contadores shard por UniqueThread.
+Sin scan guestteb, sin tocar c000 (MP lo cubre). FTP nueva
+<console-ip> (la .102 dejo de responder a veces).
+PERF45 DESCARTADO SIN ESTRENAR (11/12/2026): stub compare con
+dos rel8 mal calculados (jmp-loop quedaba en 0, jne a mitad de
+instruccion). Verificado a mano antes de instalar.
+PERF46: mismo diseno con builder de saltos corregido (loop=1,
+diff=25, equal=27, done=29; rel8 verificados). FTP nueva
+<console-ip> (la .102 dejo de responder).
+PERF46: FREEZE EN TITULO (11/12/2026). Import en 0x11aa534 =
+_wcsicmp (verificado leyendo el IAT: nombre _wcsicmp). El
+compare inline de perf46 era case-sensitive -> lookups de carga
+con distinta capitalizacion fallaban -> deadlock t=91.5.
+PERF47: compare inline con plegado ASCII A-Z (ambos lados),
+presupuesto-reinicio igual que perf46, slot cmp 0x50 con assert.
+PERF47 MUERE EN CARGA DE PERFIL (11/12/2026): boot deep.log
+pid76, parcheo ok t=82.046 (back=0x1600480 = layout perf47,
+confirmado: el usuario tenia razon, era 47 no 46). Onset
+t~82.5-83.6 (sink 77->104, cpu 3499->284), guard sin spinner,
+savwatch 0 (sin saves aun): deadlock al primer uso post-parche.
+PERF48: A/B sin compare inline (CRT intacta), solo presupuesto-
+reinicio bed0. Si carga el perfil -> bug en compare stub.
+Si muere igual -> stubs de presupuesto son el problema y se
+abandona bed0 del todo.
+PERF48 TAMBIEN MUERE AL CARGAR PERFIL (11/12/2026): parcheo ok
+t=83.106, sink burst 82.5-83.5, cpu_d 3499->284, guard sin
+spinner, savwatch 0. Sin compare inline: el factor comun de
+36/40/41/46/47/48 es tocar bed0 en runtime. ABANDONADO.
+PERF49: solo diagnostico: watchdog del wineserver activado
+(PW_WINE64_WAIT_WATCHDOG=1 en script para este build) con
+stderr redirigido a logs/wine-stderr.log (dup2 antes de
+pw_wine_start_environment). El server lee el TEB64 del hilo
+directo (thread->teb) y vuelca eip/esp/stack cada 2s.
+Guard+savwatch conservados. Sin scan, sin parcheo nuestro.
+PERF49: wine-stderr.log a 0 bytes (11/12/2026). El watchdog
+nunca se armo: la env viajaba en el bloque del guest, pero el
+wineserver (mismo proceso) lee getenv del proceso host.
+PERF50: setenv("WINE_PS5_WAIT_WATCHDOG","1") en el titulo antes
+de pw_wine_start_environment + redirect stderr (perf49).
+PERF49/50: watchdog no capturable (dup2 a fd2 = EPERM, ya
+documentado en el propio titulo linea 2783). wine-stderr.log
+a 0 bytes pese a redirect+setenv. Captura por stderr muerta.
+PERF51: busqueda de firmas CPUAREA en VA baja (<0x80000000):
+cabecera 0xcc/0x14c, CONTEXT offsets correctos (eip+0xb8,
+esp+0xc4, ebp+0xb4), esp en mapeo RW committed y >=3 palabras
+de stack en rango exe. Scan guestteb por Self/ClientId queda
+fuera. Sin parcheo nuestro; guard+savwatch conservados.
+PERF51 (reintento): el primer build fallo por ancla de
+sustitucion del bloque scan (estructura rota, nada subido).
+v2 sustituye el bloque completo desde su apertura con chequeo
+de balance de llaves. Busqueda de firmas CPUAREA en VA baja.
+PERF51: scan seguro (sin crash) pero curv=0 en 39.3M offsets.
+Causa: size de cabecera leido como u32 (0x014c00cc != 0xcc);
+mismo bug en diag6/7 (ctls=0 siempre). El campo es u16.
+PERF52: chequeo u16==0xcc + machine 0x14c, resto igual.
+PERF52: curv=0 tambien con size u16 (11/12/2026). Scan solo VA
+baja (<0x80000000): sin cabeceras CPUAREA ahi. El bug u32 de
+diag6/7 explica ctls=0 pese a candidatos host 0x8001cxxxx.
+PERF53: scan en TODA la VA (salto de huecos), puerta solo
+machine==0x14c (sin size), validacion esp RW committed +
+>=3 stack words en rango guest (exe o DLLs <0x80000000).
+PERF54 (11/12/2026): parcheo ESTATICO de bed0 en el exe en disco
+(antes de lanzar Wine, sin mprotect ni escrituras en caliente):
+el titulo mapea pagina de stubs en hueco temprano, escribe
+stubs restart, parchea entry/back en el fichero del juego y
+acepta el hash parcheado (29341156...) ademas del pristine.
+Backup pristine unico en alice-settings/...exe.pristine.
+Guard+savwatch conservados; scan OFF.
+PERF54: BOOT COLGADO EN LOADER (11/12/2026). Staticpatch ok
+t=4.92 (backup pristine creado, entry/back parcheados en
+fichero), pero el loader se para en images=68 (mmap=706
+congelado), todos los hilos guest en sbwait desde ~t=11.9,
+vk_shown=0. Con el JMP presente desde la primera llamada a
+bed0 durante init, el loader no avanza. Exe restaurado a
+pristine por FTP (hash 45431c08 verificado en consola).
+CONCLUSION: tocar bed0 en runtime (7 variantes) siempre
+empeora (deadlock/hang en la primera transicion tras el
+parche); sin tocarlo son freezes de giro que reviven solos.
+Ship: perf25 (+MP activo). Captura segura: guard+savwatch.
+ANALISIS EXTERNO (11/12/2026, Alice-analisis-exe-y-consejos.txt):
+bed0 NO es FName: es TMap<FString,FConfigSection> (secciones INI);
+c000 = mapa de archivos GConfig. Race: ConditionalRehash publica
+NumBuckets antes de reasignar buckets; bed0 lee Data y NumBuckets
+en cargas separadas -> mascara nueva sobre array viejo/liberado.
+FindOrAdd no atomico (find->add->link). Nuestro parcheo en caliente
+desde host explica los deadlocks (juxtapuesto a MP en DllMain).
+PERF55: afinidad 0x3 (2 nucleos) en pw_blur_seventh_core antes de
+Wine (hilos heredan), guard+savwatch, sin scan ni parcheo guest.
+Si freezes desaparecen: race confirmada y mitigacion jugable.
+FTP actual: <console-ip>:2121 (11/12/2026, GoldHEN; la .107
+dejo de responder antes). Sesion en curso al cambiar: perf54
+congelada en loader desde t=17.5 (deep.log pid98 sigue vivo
+con heartbeat, vk_shown=0). Perf55 en /data/pkg sin lanzar.
+PERF55 INVALIDO COMO TEST (11/12/2026): la afinidad 0x3 del
+titulo NO se propago al guest (hilo que gira en core 6,
++500ms; 2 ready sin core). Freeze en checkpoint t537.6 tras
+save en 537.605 (mismo segundo). Audio lageado ~160 granos/s.
+PERF56: barrido cpuset_setaffinity(488) por LWP cada 1s con
+mascara 0x1 (1 nucleo, prueba decisiva de race), calibracion
+de `which` con tid propio (-3 luego 2).
+PERF56 INVALIDO (11/12/2026): calibracion siempre fallo
+rc=34 self=0 (setsize=8 insuficiente para cpuset_t; tid propio
+0). La mascara nunca se aplico; freezes como perf25/43.
+PERF57: buffer 128B, calibracion ANY->TID(-3/2) sin spam,
+barrido 0x1 cada 1s. FTP nueva .106 (la .107 dejo de responder).
+PERF55: afinidad heredada NO llego al guest (spinner core 6).
+PERF57: calibracion ANY rc=34 tambien con setsize 128.
+PERF58: sonda en el tid propio (thr_self 432): matriz
+which{-3,2,-1} x setsize{128,8}, log de cada rc, barrido con
+la combinacion que devuelva 0. Mascara 0x1.
+REINICIO LIMPIO (11/12/2026): usuario borro /data/Alice y
+/data/prospero-win en consola (y /data/pkg quedo solo con un
+pkg ajeno). Subida limpia de Game pristine (2875 ficheros,
+exe 45431c08) lanzada en segundo plano. PERF60-CLEAN: titulo
+diag7 + savwatch, sin tweaks UE3 forzados (funcion no-op),
+solo AA-off/720p-inicial en video, sin reescrituras periodicas
+del prefijo. MP/dlls del juego NO incluidos en la copia limpia.
+FROM-ZERO (11/12/2026, decision usuario "NO QUIERO ARBOL"):
+proyecto nuevo projects/alice-from-zero. Base bench pristine
+build/JkFlow/native298-package277-rebuilt (wine64_main d4f56484,
+el que exige JkPro) solo lectura; arbol alice acumulado NO se
+compila. alice1test viejo (perf60 del arbol) retirado de
+/data/pkg en consola para no lanzarlo por error. Modulos jk_*
+genericos copiados frescos de repos/JkPro; excluidos los de
+PES/NFSMW (jk_frontend/config/screens/modset, jkpro_*, pes13set).
+Frontend nuevo a escribir conservando idioma+opciones del
+usuario. Juego pristine exe 45431c08 subiendo a /data/Alice/Game.
+FROM-ZERO v1 EJECUTAR (11/12/2026): titulo nuevo ALIC-FZ-01.00
+desde bench pristine d4f56484 + title-alice.patch (97 lineas:
+defines alice2/System, setup jk_seed, maintenance=1, logo Blur
+fuera) + al_title_host.inc. Prefix por jk_seed (seed JKSEED
+bb5fce42, Personal->Z:\data\Alice\Saves), perfil alice2 fijo,
+d3d9 08cab072 + dxvk.conf minimo instalados si faltan. PRX
+f59dce95, pkg 0a8cafb7 (506396672 B) subido como alice1test.
+Sin frontend idioma/opciones todavia (siguiente capa).
+FROM-ZERO v1 EN CONSOLA (11/12/2026): seed OK 38 s, perfil y
+d3d9/dxvk.conf instalados, restart fixed-profile OK. Juego cierra
+a los ~11 s sin primer frame (frames_put=0), sin fault invitado;
+leave_to_home rc=-1 + _exit => CE-34878 en pantalla. Causa: al
+perfil le faltaba la familia DXVK_PS4_NATIVE_* (el cliente nativo
+la lee del entorno; JkPro la compone en su perfil) y argumento -log.
+FZ2: perfil v2 con env familia + PW_SERVER_PRIO/ALERT_UMTX +
+DXVK_LOG_LEVEL, compose write-if-changed, marker ALIC-FZ2-01.00,
+pkg 03c48816 subido sobre alice1test.
+FROM-ZERO fz3/fz4: fz2 perfil malformed (14 env > MAX 5 pristine)
+-> pic1 aparcado. fz3 (5 env) perfil OK pero juego sale a los
+~14 s sin frame ni d3d9.log. El cliente JkPro lee jk4speed-dev.ini
+junto al exe (JK4_DEVINI): fz4 lo compone ahi con la familia
+NATIVE completa. Marker ALIC-FZ4-01.00.
+INVESTIGACION REPOS JK (11/12/2026, tras fz4):
+- MAX env perfil pristine = 5 (pw_game_profile.h). Arbol viejo
+  alice lo tenia a 32 (modificacion nuestra, no repetir).
+- JkFlow (bl_profile.c): el perfil solo lleva winedebug; el resto
+  de env viaja en la "decision" del launcher y la inyecta el host
+  del titulo en la tabla de entorno del invitado (extra_env).
+  Base Blur: fast_clock=true, env de arranque = ALERT_UMTX,
+  DXVK_PS4_NATIVE=menu, PW_SERVER_PRIO=699, NET_CACHE=3.
+- JkPro (jk_config.c): perfil [debug] con 5 env esenciales
+  (ALERT_UMTX, FPS_HUD, LOG_LEVEL, STATE_CACHE_PATH,
+  NATIVE_SERVER_CPU) y la familia NATIVE_* de tuning va en
+  jk4speed-dev.ini junto al exe; el cliente la parsea
+  (strings JK4_DEVINI en d3d9.dll 08cab072...).
+- fz4 usa el canal JkPro (ini). Si aun asi sale sin frame, fz5:
+  canal JkFlow = hunk en la composicion de env de wine64_main
+  (tabla del host) con la familia completa + fast_clock=true.
+FROM-ZERO fz6/alice3test: hallado dxn_arm.txt (docs 05/18/31 +
+bl_native.h JkFlow + jkpro_prepare.inc): sin el, el cliente no
+entra en modo nativo y el juego sale sin frame. Se escribe
+"oneshot" fresco en cada arranque en Win32 y en LOG_PATH.
+Marker ALIC-FZ6-01.00.

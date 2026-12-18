@@ -1,0 +1,727 @@
+AMERICAN McGEE'S ALICE EN PS4 — COLORES INVERTIDOS (consulta corta)
+Fecha: 18-12-2026. Proyecto: Alice: Madness Returns (UE3) en PS4 con
+launcher propio + Wine 4.9 modificado (windwow64, mesa-ps4 orbis).
+Restriccion: Alice: Madness Returns (DXVK/Vulkan) se ve BIEN y no se toca.
+
+RESUMEN
+Al lanzar el juego del 2000 (exe propio, motor idTech3/OpenGL) todo se
+ve con rojo<->azul invertidos (vestido azul -> marron, poster sepia ->
+azul claro, piel azulada). El juego corre a 59 fps, con audio. La
+consola GDI del propio juego se ve con colores correctos.
+
+CADENA (probada con logs)
+Returns -> menu American -> execLaunchAlice1 -> CreateProcessW(
+  "Z:\data\Alice\Game\Alice1\bin\alice.exe" -ESN -RunningFromAlice2)
+  -> rechazado en PS5 (un solo proceso guest) -> el titulo deja un
+  marcador, se autorrelanza (LoadExec) y alice.exe corre como guest
+  principal. Audio por el driver WASAPI ps5. Video: opengl32 nativo
+  Mesa/Zink (provider en el PKG), superficie PWZINK de kopper, present
+  por vkQueuePresentKHR directo (sin pasar por el presentador del
+  titulo; intercambios alli no tuvieron efecto).
+
+LOG CLAVE (Zink OK pero invertido)
+  PW_WINE64 alice1 handoff: launching American McGee's Alice
+  PW_WINE64 zink provider=ok copied=3 architecture=pe32
+  WINE MESA: error: PWSTW framebuffer hdc=08010067 hwnd=0001004c
+    window_from_dc=0001004c window=1 owner=0 format=43
+  WINE MESA: error: PWSTW size hwnd=0001004c thread=0024
+    client=1280x720 window=1286x752 drawable=1x1
+  WINE MESA: error: PWSTW kopper hwnd=0001004c window=1 hdc=08010067
+  WINE MESA: error: PWZINK surface hwnd=0001004c window=1 res=0
+  WINE MESA: error: PWZINK surface support res=0 supported=1
+  WINE MESA: error: PWZINK caps current=1280x720 min=1280x720
+    max=1280x720 images=4-16
+  WINE MESA: error: PWGL vendor=Mesa renderer=zink Vulkan
+    1.3(PS5 (MESA_RADV))
+  WINE MESA: error: PWGL version=4.6 (Compatibility Profile)
+    Mesa 26.0.8
+  (en todos los arranques: err:wgl:internal_context_create
+   Failed to create internal thread context)
+
+SOSPECHA PRINCIPAL
+Mesa WSI orbis registra TODOS los swapchains guest como
+ORBIS_VIDEO_OUT_PIXEL_FORMAT_A8B8G8R8_SRGB (byte0=rojo; ver parche
+0038, asignacion so->pixel_format en wsi_orbis_scanout_create).
+DXVK negocia R8G8B8A8 (byte0=rojo) y casa -> Returns bien.
+Zink/kopper pide B8G8R8A8 (byte0=azul) para el visual WGL 43 ->
+registrado como byte0=rojo -> rojo/azul invertidos.
+Medicion en hardware (orbis/docs/FINDINGS.md 2026-10-07): VideoOut
+lee byte0 como rojo; el formato que casa con buffer BGRX es
+A8R8G8B8 (0x80000000, byte0=azul), el que usa el titulo para sus
+propios buffers (tambien en 0038).
+
+LO QUE YA SE PROBO (sin efecto o peor)
+- Swap R/B en el presentador del titulo (pw_present_scale): nada,
+  los frames GL no pasan por ahi tras "display released to vulkan".
+- Swap R/B al copiar al frame-box del titulo: nada (bypass WSI).
+- r_colorbits 16 + r_depthbits 16 en config.cfg: artefactos graves
+  (revertido; todos los formatos 32b de stw_pixelformat son BGR).
+- LIBGL_ALWAYS_SOFTWARE=1 (llvmpipe, solo American): no llega a
+  crear contexto; consola del juego: "WARNING: could not set the
+  given mode (0)" -> fallback Glide 3dfxgl ausente ->
+  "GLW_StartOpenGL() - could not load OpenGL subsystem". Sin lineas
+  PWGL/PWZINK en esa sesion; mismo internal_context_create fallido.
+- Recompilar Mesa aqui con la serie aplicada con fuzz: libvulkan
+  nuevo con fault en init DXVK (shared_ptr ctor) -> descartado;
+  el checkout bueno no esta en este disco (docs: mesa-build/
+  mesa-ps4 del arbol orbis-win, ausente; solo hay parches).
+
+PENDIENTE SUGERIDO POR CLAUDE ANTES: r_ignorehwgamma 1 aparte
+(SetDeviceGammaRamp puede lavar colores; no explica el intercambio,
+pero separaria un segundo efecto si lo hubiera).
+
+PREGUNTAS CONCRETAS
+1. Con los parches 0037/0038/0039 adjuntos: ¿donde exacto se fija
+   so->pixel_format para swapchains guest y cual es el diff minimo
+   para derivarlo del VkFormat de la imagen (B8G8R8A8_* ->
+   A8R8G8B8_SRGB 0x80000000; R8G8B8A8_* -> A8B8G8R8_SRGB sin cambio),
+   manteniendo los buffers propios del titulo en A8R8G8B8?
+   Ojo gamma: ¿registrar SRGB sobre imagen UNORM introduce error
+   visible? ¿Que VkFormat pide Zink para el visual 43 (SRGB o UNORM)?
+2. ¿El camino PWZINK/kopper pasa por wsi_orbis_scanout_create (y por
+   tanto ese diff alcanza) o registra el scanout en otro sitio del
+   fork (gallium)? Indica que buscar en el binario/fuente para
+   distinguirlo (p.ej. que mesa_logi deberia salir con
+   MESA_LOG_LEVEL=info; en el log no salio ningun "scan-out up").
+3. ¿Alguna env de Mesa/Zink/kopper vigente en este build
+   (strings vistas: LIBGL_ALWAYS_SOFTWARE, LIBGL_DEBUG,
+   ZINK_DEBUG, PW_TRACE) para forzar readback/software sin
+   recompilar, o forzar el formato del swapchain kopper?
+4. ¿`format=43` en stw_pixelformat.c a que pipe_format/mascaras
+   corresponde con el orden de enumeracion (ms=0 en primer grupo:
+   color{B8G8R8X8, X8R8G8B8, B8G8R8A8, A8R8G8B8, R16.., R10..} x
+   depth{Z32, X8Z24, Z24X8, Z16, Z24S8, S8Z24} x flags(6) x accum(2),
+   saltando lo no soportado por Zink)?
+
+ANEXO: parches 0037, 0038, 0039 completos (mesa-patches-ps4), tal cual.
+
+===== ANEXO A: 0037 =====
+From: Claude 
+Subject: [PATCH] wsi/orbis: hand the display to the newest swapchain instead of refusing it
+
+The PS4 has one main display, and each swapchain opened video-out for
+itself, so while an older swapchain of the process held it every newer one
+got SCE_VIDEO_OUT busy (0x80290009) and failed with
+VK_ERROR_INITIALIZATION_FAILED. Zink creates a new swapchain on resize
+and per context before destroying the old one, so OpenGL games (Half-Life)
+drew into a refused swapchain and showed black.
+
+Track one owner per process. On busy, drain and close the older owner,
+mark it detached (presents accepted and dropped, so Zink does not recreate
+it and take the display back), and open again. The flip is submitted under
+the same lock so a hand-over never closes a port mid-flip.
+---
+--- a/src/vulkan/wsi/wsi_orbis.c	2026-11-05 14:26:22.987405894 -0800
++++ b/src/vulkan/wsi/wsi_orbis.c	2026-11-05 14:28:39.672304805 -0800
+@@ -351,8 +351,25 @@
+     * directly - then there is nothing to copy and nothing here to release, because RADV owns those
+     * pages. See the note on wsi_orbis_scanout_create. */
+    bool     owns_buffers;
++   /* ⚠ HANDED OVER. A newer swapchain of this process took the display (see wsi_orbis_take_display):
++    * this one's video-out port is closed, its presents are accepted and dropped, and its destroy has
++    * nothing left to close. */
++   bool     detached;
+ };
+ 
++/* ⚠ ONE DISPLAY, ONE OWNER. Each swapchain opens video-out for itself, and the console has one main
++ * display: while an older swapchain of this process holds it, sceVideoOutOpen answers BUSY
++ * (0x80290009) for every newer one. Mesa's Zink makes a new swapchain on every resize and context
++ * before it destroys the old one (oldSwapchain 0), and GL games make several contexts, so the newest
++ * swapchain - the one the game draws into - was refused and the screen stayed black while an orphaned
++ * one held the scan-out (Half-Life, 2026-11-05). The newest swapchain wins instead: the owner is
++ * drained, its port closed, and it is marked detached. Guarded by a lock because Zink creates
++ * swapchains on two threads, and the flip itself takes the lock so a hand-over never closes a port
++ * underneath a flip being submitted. */
++#define WSI_ORBIS_VIDEO_OUT_BUSY ((int32_t)0x80290009)
++static pthread_mutex_t wsi_orbis_owner_lock = PTHREAD_MUTEX_INITIALIZER;
++static struct wsi_orbis_scanout *wsi_orbis_owner;
++
+ static void
+ wsi_orbis_release(struct wsi_orbis_scanout *so)
+ {
+@@ -366,6 +383,25 @@
+    so->video = -1;
+ }
+ 
++/* The same two-second bound WSI_ORBIS_THROTTLE_NS gives the flip-slot wait and teardown. */
++#define WSI_ORBIS_HANDOVER_DRAIN_NS (2ull * 1000 * 1000 * 1000)
++
++/* Called with wsi_orbis_owner_lock held. Same bounded drain as destroy: with the swapchain's own images
++ * registered, a flip the display has taken but not shown is memory the old swapchain still owns. */
++static void
++wsi_orbis_detach_locked(struct wsi_orbis_scanout *so)
++{
++   if (!so->owns_buffers && so->video >= 0) {
++      const uint64_t deadline = os_time_get_nano() + WSI_ORBIS_HANDOVER_DRAIN_NS;
++      while (wsi_orbis_flips_pending(so) > 0 && os_time_get_nano() < deadline)
++         sceKernelUsleep(500);
++   }
++   if (so->video >= 0)
++      sceVideoOutClose(so->video);
++   so->video = -1;
++   so->detached = true;
++}
++
+ /* ⚠ THE COPY IS THE LAST THING BETWEEN THE FRAME AND THE TELEVISION, and it costs 2.3 ms of a
+  * 21.9 ms frame - over a tenth of the frame to move 8100 KiB that the GPU has already written.
+  *
+@@ -403,11 +439,23 @@
+     * _present must produce exactly that regardless of what pitch the image has. */
+    so->bytes = ((uint64_t)width * height * 4 + WSI_ORBIS_DIRECT_ALIGN - 1) & ~(WSI_ORBIS_DIRECT_ALIGN - 1);
+ 
++   pthread_mutex_lock(&wsi_orbis_owner_lock);
+    so->video = sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN, ORBIS_VIDEO_OUT_BUS_MAIN, 0, NULL);
++   if (so->video == WSI_ORBIS_VIDEO_OUT_BUSY && wsi_orbis_owner != NULL) {
++      struct wsi_orbis_scanout *old = wsi_orbis_owner;
++      mesa_logi("wsi/orbis: display busy with an older swapchain (%ux%u, %llu flip(s)) - handing it over to "
++                "the new %ux%u one", old->width, old->height, (unsigned long long)old->flips, width, height);
++      wsi_orbis_detach_locked(old);
++      wsi_orbis_owner = NULL;
++      so->video = sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN, ORBIS_VIDEO_OUT_BUS_MAIN, 0, NULL);
++   }
+    if (so->video < 0) {
++      pthread_mutex_unlock(&wsi_orbis_owner_lock);
+       mesa_loge("wsi/orbis: sceVideoOutOpen -> %d", (int)so->video);
+       goto fail;
+    }
++   wsi_orbis_owner = so;
++   pthread_mutex_unlock(&wsi_orbis_owner_lock);
+ 
+    /* ⚠ GARLIC, AND NOT THE DRIVER'S ARENA. The arena is one WB_ONION carve-out, and no oracle in this project
+     * says video-out accepts ONION; the fork allocates its scan-out buffers from Garlic and reaches a display.
+@@ -560,6 +608,8 @@
+     *
+     * With the copy there is no such arithmetic: the copy is a snapshot, a flipped buffer is free the
+     * moment it returns, and count-1 only keeps the display from being overtaken. */
++   if (so->video < 0)
++      ORBIS_BOOK_RETURN(ORBIS_ID_WSI_FLIP_WAIT, orbis_fs_t0, true);   /* detached: a newer swapchain owns the display */
+    const int32_t  reserve = so->owns_buffers ? 0 : (int32_t)so->reserve;
+    const int32_t  limit = MAX2((int32_t)so->count - 1 - reserve, 1);
+    const uint64_t deadline = os_time_get_nano() + WSI_ORBIS_THROTTLE_NS;
+@@ -714,6 +764,10 @@
+    const uint64_t orbis_pr_t0 = os_time_get_nano();
+    if (so == NULL || index >= so->count || src == NULL)
+       ORBIS_BOOK_RETURN(ORBIS_ID_WSI_PRESENT, orbis_pr_t0, false);
++   /* ⚠ ACCEPTED, NOT FAILED, once handed over: a failed present makes Zink recreate the swapchain, which
++    * would take the display back from the newer one and the two would trade it every frame. */
++   if (__atomic_load_n(&so->detached, __ATOMIC_ACQUIRE))
++      ORBIS_BOOK_RETURN(ORBIS_ID_WSI_PRESENT, orbis_pr_t0, true);
+ 
+    /* ⚠ THE GPU FIRST. This copy reads pixels the GPU is writing, and until this line it did not ask whether the
+     * writing had finished - which is what put a staircase of tiles over half the menu on every screen change. See
+@@ -1013,8 +1067,14 @@
+       mesa_logi("wsi/orbis: present copied %u KiB, flipping index %u",
+                 (unsigned)((uint64_t)dst_pitch * so->height / 1024), index);
+ 
++   pthread_mutex_lock(&wsi_orbis_owner_lock);
++   if (so->detached) {
++      pthread_mutex_unlock(&wsi_orbis_owner_lock);
++      ORBIS_BOOK_RETURN(ORBIS_ID_WSI_PRESENT, orbis_pr_t0, true);
++   }
+    int32_t err = sceVideoOutSubmitFlip(so->video, (int32_t)index, ORBIS_VIDEO_OUT_FLIP_VSYNC,
+                                        (int64_t)++so->flips);
++   pthread_mutex_unlock(&wsi_orbis_owner_lock);
+    /* After the call, not instead of it: the flip really is submitted and the display really does take
+     * it, so the state this leaves behind is the state a genuine late failure leaves behind. Only the
+     * answer handed back to the WSI is forced. */
+@@ -1067,7 +1127,12 @@
+       }
+    }
+ 
+-   mesa_logi("wsi/orbis: scan-out down after %llu flip(s)", (unsigned long long)so->flips);
++   pthread_mutex_lock(&wsi_orbis_owner_lock);
++   if (wsi_orbis_owner == so)
++      wsi_orbis_owner = NULL;
++   mesa_logi("wsi/orbis: scan-out down after %llu flip(s)%s", (unsigned long long)so->flips,
++             so->detached ? " (had been handed over)" : "");
+    wsi_orbis_release(so);
++   pthread_mutex_unlock(&wsi_orbis_owner_lock);
+    free(so);
+ }
+
+===== ANEXO B: 0038 =====
+From: Claude 
+Subject: [PATCH] wsi/orbis: show the title's own frames while no swapchain presents
+
+Once a game has a Vulkan surface the title closes its video-out and the
+display is this WSI's. The title then shows GDI frames, movies and its
+loading spinner through pw_videoout_idle/pw_videoout_show_tiled (exported
+by src/native/pw_vulkan_radv_ps4.c), as upstream's PS5 VideoOut WSI does;
+the PS4 driver had neither, so those frames were dropped (WON Half-Life
+menu stayed black).
+
+- Two linear A8R8G8B8 buffers of our own for the title's frames, attached
+  when no swapchain has flipped for 250 ms.
+- A handed-over swapchain that presents again takes the display back, so a
+  game can move between GDI (menu) and GL/Vulkan (play).
+- Lock-free quiesce of pending flips at exit.
+---
+--- a/src/vulkan/wsi/wsi_orbis.h	2026-11-05 14:46:50.858779438 -0800
++++ b/src/vulkan/wsi/wsi_orbis.h	2026-11-05 14:46:50.858779438 -0800
+@@ -61,6 +61,13 @@
+  * buffers and the one on screen are all still the display's and must not be handed back. */
+ uint32_t wsi_orbis_flips_pending(struct wsi_orbis_scanout *so);
+ 
++/* The title's own frames while no swapchain presents (wsi_orbis.c, "The title's own frames"); exported to the
++ * title as pw_videoout_idle / pw_videoout_show_tiled / pw_videoout_quiesce by src/native/pw_vulkan_radv_ps4.c. */
++bool wsi_orbis_idle(void);
++void *wsi_orbis_title_frame_begin(int *status);
++int wsi_orbis_title_frame_flip(void);
++int wsi_orbis_quiesce(unsigned timeout_ms, unsigned *waited_ms, int *pending_last);
++
+ void wsi_orbis_scanout_destroy(struct wsi_orbis_scanout *so);
+ 
+ /* Copies a Wine Vulkan cursor image for composition into the next scan-out frame.
+--- a/src/vulkan/wsi/wsi_orbis.c	2026-11-05 14:46:50.854779421 -0800
++++ b/src/vulkan/wsi/wsi_orbis.c	2026-11-05 14:46:50.858779438 -0800
+@@ -355,6 +355,11 @@
+     * this one's video-out port is closed, its presents are accepted and dropped, and its destroy has
+     * nothing left to close. */
+    bool     detached;
++   /* What a re-attach registers again: the buffers' pixel format and row pitch. */
++   uint32_t pixel_format;
++   uint32_t pitch_px;
++   /* When this scan-out last flipped (os_time_get_nano), for wsi_orbis_idle. */
++   uint64_t last_flip_ns;
+ };
+ 
+ /* ⚠ ONE DISPLAY, ONE OWNER. Each swapchain opens video-out for itself, and the console has one main
+@@ -369,6 +374,9 @@
+ #define WSI_ORBIS_VIDEO_OUT_BUSY ((int32_t)0x80290009)
+ static pthread_mutex_t wsi_orbis_owner_lock = PTHREAD_MUTEX_INITIALIZER;
+ static struct wsi_orbis_scanout *wsi_orbis_owner;
++/* The owner's video-out handle, readable without the lock: wsi_orbis_quiesce runs at exit, when a thread Wine
++ * ended may still hold wsi_orbis_owner_lock. -1 with no output open. */
++static int32_t wsi_orbis_video_handle = -1;
+ 
+ static void
+ wsi_orbis_release(struct wsi_orbis_scanout *so)
+@@ -402,6 +410,49 @@
+    so->detached = true;
+ }
+ 
++/* Called with wsi_orbis_owner_lock held. Takes the display for `so`: the current owner, if another, is drained,
++ * closed and detached; video-out is opened again and so's buffers registered as they were. */
++static bool
++wsi_orbis_attach_locked(struct wsi_orbis_scanout *so)
++{
++   if (wsi_orbis_owner == so && !so->detached && so->video >= 0)
++      return true;
++   if (wsi_orbis_owner != NULL && wsi_orbis_owner != so) {
++      mesa_logi("wsi/orbis: display taken from the %ux%u scan-out (%llu flip(s)) for a %ux%u one",
++                wsi_orbis_owner->width, wsi_orbis_owner->height, (unsigned long long)wsi_orbis_owner->flips,
++                so->width, so->height);
++      wsi_orbis_detach_locked(wsi_orbis_owner);
++   }
++   wsi_orbis_owner = NULL;
++   __atomic_store_n(&wsi_orbis_video_handle, -1, __ATOMIC_RELEASE);
++
++   so->video = sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN, ORBIS_VIDEO_OUT_BUS_MAIN, 0, NULL);
++   if (so->video < 0) {
++      mesa_loge("wsi/orbis: re-attach sceVideoOutOpen -> %d", (int)so->video);
++      so->video = -1;
++      so->detached = true;
++      return false;
++   }
++   OrbisVideoOutBufferAttribute attr;
++   memset(&attr, 0, sizeof(attr));
++   sceVideoOutSetBufferAttribute(&attr, so->pixel_format, ORBIS_VIDEO_OUT_TILING_MODE_LINEAR,
++                                 ORBIS_VIDEO_OUT_ASPECT_RATIO_16_9, so->width, so->height, so->pitch_px);
++   int32_t err = sceVideoOutRegisterBuffers(so->video, 0, so->map, so->count, &attr);
++   if (err < 0) {
++      mesa_loge("wsi/orbis: re-attach sceVideoOutRegisterBuffers(%u) -> 0x%08x", so->count, (unsigned)err);
++      sceVideoOutClose(so->video);
++      so->video = -1;
++      so->detached = true;
++      return false;
++   }
++   (void)sceVideoOutSetFlipRate(so->video, ORBIS_VIDEO_OUT_FLIP_60HZ);
++   so->detached = false;
++   so->last_flip_ns = os_time_get_nano();   /* attaching counts as activity, so the title does not take it straight back */
++   wsi_orbis_owner = so;
++   __atomic_store_n(&wsi_orbis_video_handle, so->video, __ATOMIC_RELEASE);
++   return true;
++}
++
+ /* ⚠ THE COPY IS THE LAST THING BETWEEN THE FRAME AND THE TELEVISION, and it costs 2.3 ms of a
+  * 21.9 ms frame - over a tenth of the frame to move 8100 KiB that the GPU has already written.
+  *
+@@ -435,6 +486,8 @@
+    so->width = width;
+    so->height = height;
+    so->count = count;
++   so->pixel_format = ORBIS_VIDEO_OUT_PIXEL_FORMAT_A8B8G8R8_SRGB;
++   so->pitch_px = pitch_px != 0 ? pitch_px : width;
+    /* The registered buffer's pitch is the width: that is what the attribute below states, so the copy in
+     * _present must produce exactly that regardless of what pitch the image has. */
+    so->bytes = ((uint64_t)width * height * 4 + WSI_ORBIS_DIRECT_ALIGN - 1) & ~(WSI_ORBIS_DIRECT_ALIGN - 1);
+@@ -447,6 +500,7 @@
+                 "the new %ux%u one", old->width, old->height, (unsigned long long)old->flips, width, height);
+       wsi_orbis_detach_locked(old);
+       wsi_orbis_owner = NULL;
++      __atomic_store_n(&wsi_orbis_video_handle, -1, __ATOMIC_RELEASE);
+       so->video = sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN, ORBIS_VIDEO_OUT_BUS_MAIN, 0, NULL);
+    }
+    if (so->video < 0) {
+@@ -455,6 +509,7 @@
+       goto fail;
+    }
+    wsi_orbis_owner = so;
++   __atomic_store_n(&wsi_orbis_video_handle, so->video, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&wsi_orbis_owner_lock);
+ 
+    /* ⚠ GARLIC, AND NOT THE DRIVER'S ARENA. The arena is one WB_ONION carve-out, and no oracle in this project
+@@ -764,10 +819,18 @@
+    const uint64_t orbis_pr_t0 = os_time_get_nano();
+    if (so == NULL || index >= so->count || src == NULL)
+       ORBIS_BOOK_RETURN(ORBIS_ID_WSI_PRESENT, orbis_pr_t0, false);
+-   /* ⚠ ACCEPTED, NOT FAILED, once handed over: a failed present makes Zink recreate the swapchain, which
+-    * would take the display back from the newer one and the two would trade it every frame. */
+-   if (__atomic_load_n(&so->detached, __ATOMIC_ACQUIRE))
+-      ORBIS_BOOK_RETURN(ORBIS_ID_WSI_PRESENT, orbis_pr_t0, true);
++   /* ⚠ PRESENTING TAKES THE DISPLAY BACK. A swapchain handed over to a newer one, or to the title's own frames
++    * while it was idle (wsi_orbis_title_frame_begin), attaches again when it presents: a game that draws its menu
++    * through GDI and its play through GL/Vulkan moves between the two. If it cannot, the frame is accepted and
++    * dropped, never failed: a failed present makes Zink recreate the swapchain. Orphaned swapchains never
++    * present, so they never take the display. */
++   if (__atomic_load_n(&so->detached, __ATOMIC_ACQUIRE)) {
++      pthread_mutex_lock(&wsi_orbis_owner_lock);
++      const bool attached = !so->detached || wsi_orbis_attach_locked(so);
++      pthread_mutex_unlock(&wsi_orbis_owner_lock);
++      if (!attached)
++         ORBIS_BOOK_RETURN(ORBIS_ID_WSI_PRESENT, orbis_pr_t0, true);
++   }
+ 
+    /* ⚠ THE GPU FIRST. This copy reads pixels the GPU is writing, and until this line it did not ask whether the
+     * writing had finished - which is what put a staircase of tiles over half the menu on every screen change. See
+@@ -1074,6 +1137,8 @@
+    }
+    int32_t err = sceVideoOutSubmitFlip(so->video, (int32_t)index, ORBIS_VIDEO_OUT_FLIP_VSYNC,
+                                        (int64_t)++so->flips);
++   if (err == 0)
++      so->last_flip_ns = os_time_get_nano();
+    pthread_mutex_unlock(&wsi_orbis_owner_lock);
+    /* After the call, not instead of it: the flip really is submitted and the display really does take
+     * it, so the state this leaves behind is the state a genuine late failure leaves behind. Only the
+@@ -1128,11 +1193,171 @@
+    }
+ 
+    pthread_mutex_lock(&wsi_orbis_owner_lock);
+-   if (wsi_orbis_owner == so)
++   if (wsi_orbis_owner == so) {
+       wsi_orbis_owner = NULL;
++      __atomic_store_n(&wsi_orbis_video_handle, -1, __ATOMIC_RELEASE);
++   }
+    mesa_logi("wsi/orbis: scan-out down after %llu flip(s)%s", (unsigned long long)so->flips,
+              so->detached ? " (had been handed over)" : "");
+    wsi_orbis_release(so);
+    pthread_mutex_unlock(&wsi_orbis_owner_lock);
+    free(so);
+ }
++
++/* --- The title's own frames ------------------------------------------------
++ *
++ * ⚠ WHAT THE TITLE SHOWS WHILE NO SWAPCHAIN PRESENTS. Once a game creates a Vulkan surface the title closes its own
++ * video-out and the display is this WSI's (win32u ps5drv releases it at surface creation). Frames the game draws
++ * outside Vulkan - a GDI menu, a DirectShow or AVI movie, the title's loading spinner - then have nowhere to go
++ * unless this driver shows them: the title asks pw_videoout_idle() and hands them to pw_videoout_show_tiled()
++ * (src/native/pw_vulkan_radv_ps4.c), as upstream's PS5 VideoOut WSI does. Without it a WON Half-Life menu (640x480
++ * GDI, its GL starts only in game) stayed black behind three idle Zink swapchains (2026-11-05).
++ *
++ * Two buffers of our own, A8R8G8B8 (byte 0 is blue, the title's BGRX order - the format the title's own display
++ * uses, measured 2026-10-07), registered on video-out when the title takes the display. A swapchain that presents
++ * again takes it back (wsi_orbis_scanout_present). */
++#define WSI_ORBIS_PIXEL_A8R8G8B8_SRGB 0x80000000u
++/* A swapchain silent this long is idle: long enough that a game presenting at a few frames a second keeps the
++ * display, short enough that a menu shows at once. */
++#define WSI_ORBIS_IDLE_NS (250ull * 1000 * 1000)
++#define WSI_ORBIS_TITLE_WIDTH  1920
++#define WSI_ORBIS_TITLE_HEIGHT 1080
++
++static struct wsi_orbis_scanout wsi_orbis_title = { .video = -1 };
++static uint32_t wsi_orbis_title_next;
++
++static bool
++wsi_orbis_owner_idle_locked(uint64_t now)
++{
++   const struct wsi_orbis_scanout *o = wsi_orbis_owner;
++   return o == NULL || o == &wsi_orbis_title || o->detached || now - o->last_flip_ns > WSI_ORBIS_IDLE_NS;
++}
++
++bool
++wsi_orbis_idle(void)
++{
++   pthread_mutex_lock(&wsi_orbis_owner_lock);
++   const bool idle = wsi_orbis_owner_idle_locked(os_time_get_nano());
++   pthread_mutex_unlock(&wsi_orbis_owner_lock);
++   return idle;
++}
++
++static bool
++wsi_orbis_title_alloc_locked(void)
++{
++   struct wsi_orbis_scanout *so = &wsi_orbis_title;
++   if (so->map[0] != NULL)
++      return true;
++   so->width = WSI_ORBIS_TITLE_WIDTH;
++   so->height = WSI_ORBIS_TITLE_HEIGHT;
++   so->count = 2;
++   so->owns_buffers = true;
++   so->pixel_format = WSI_ORBIS_PIXEL_A8R8G8B8_SRGB;
++   so->pitch_px = WSI_ORBIS_TITLE_WIDTH;
++   so->bytes = ((uint64_t)so->width * so->height * 4 + WSI_ORBIS_DIRECT_ALIGN - 1) & ~(WSI_ORBIS_DIRECT_ALIGN - 1);
++   so->detached = true;
++   for (uint32_t i = 0; i < so->count; i++) {
++      int32_t err = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), so->bytes, WSI_ORBIS_DIRECT_ALIGN,
++                                                  ORBIS_KERNEL_WC_GARLIC, &so->phys[i]);
++      if (err == 0)
++         err = sceKernelMapDirectMemory(&so->map[i], so->bytes, WSI_ORBIS_PROT, 0, so->phys[i], WSI_ORBIS_DIRECT_ALIGN);
++      if (err != 0) {
++         mesa_loge("wsi/orbis: title frame buffer %u: direct memory -> 0x%08x", i, (unsigned)err);
++         for (uint32_t j = 0; j <= i; j++) {
++            if (so->map[j] != NULL)
++               sceKernelReleaseDirectMemory(so->phys[j], so->bytes);
++            so->map[j] = NULL;
++         }
++         return false;
++      }
++      memset(so->map[i], 0, (size_t)so->bytes);
++   }
++   return true;
++}
++
++/* The buffer to draw the next title frame into (1920x1080, pitch 1920 pixels, BGRX), with the display taken for
++ * the title; NULL with *status 1 while a swapchain presents, or <0 on failure. */
++void *
++wsi_orbis_title_frame_begin(int *status)
++{
++   pthread_mutex_lock(&wsi_orbis_owner_lock);
++   if (!wsi_orbis_owner_idle_locked(os_time_get_nano())) {
++      pthread_mutex_unlock(&wsi_orbis_owner_lock);
++      *status = 1;
++      return NULL;
++   }
++   if (!wsi_orbis_title_alloc_locked() || !wsi_orbis_attach_locked(&wsi_orbis_title)) {
++      pthread_mutex_unlock(&wsi_orbis_owner_lock);
++      *status = -2;
++      return NULL;
++   }
++   const uint32_t index = wsi_orbis_title_next;
++   pthread_mutex_unlock(&wsi_orbis_owner_lock);
++
++   /* The other buffer is on screen; this one is free once no flip is pending. Bounded like every wait here. */
++   const uint64_t deadline = os_time_get_nano() + 100ull * 1000 * 1000;
++   while (wsi_orbis_flips_pending(&wsi_orbis_title) > 0 && os_time_get_nano() < deadline)
++      sceKernelUsleep(500);
++   *status = 0;
++   return wsi_orbis_title.map[index];
++}
++
++/* Flips the buffer wsi_orbis_title_frame_begin returned: 0 shown, 1 a swapchain took the display meanwhile,
++ * <0 failed. */
++int
++wsi_orbis_title_frame_flip(void)
++{
++   pthread_mutex_lock(&wsi_orbis_owner_lock);
++   if (wsi_orbis_owner != &wsi_orbis_title || wsi_orbis_title.detached) {
++      pthread_mutex_unlock(&wsi_orbis_owner_lock);
++      return 1;
++   }
++   const int32_t err = sceVideoOutSubmitFlip(wsi_orbis_title.video, (int32_t)wsi_orbis_title_next,
++                                             ORBIS_VIDEO_OUT_FLIP_VSYNC, (int64_t)++wsi_orbis_title.flips);
++   if (err == 0)
++      wsi_orbis_title_next ^= 1u;
++   pthread_mutex_unlock(&wsi_orbis_owner_lock);
++   if (err != 0) {
++      static unsigned said;
++      if (said++ < 4)
++         mesa_loge("wsi/orbis: title frame flip -> 0x%08x", (unsigned)err);
++      return -3;
++   }
++   return 0;
++}
++
++/* Lock-free drain at exit (pw_videoout_quiesce): 1 with no output open, 0 once no flip has been pending for five
++ * polls, -1 when timeout_ms passed first. Never takes wsi_orbis_owner_lock - a thread Wine ended may hold it. */
++int
++wsi_orbis_quiesce(unsigned timeout_ms, unsigned *waited_ms, int *pending_last)
++{
++   const int32_t handle = __atomic_load_n(&wsi_orbis_video_handle, __ATOMIC_ACQUIRE);
++   const uint64_t started = os_time_get_nano(), deadline = started + (uint64_t)timeout_ms * 1000000ull;
++   unsigned settled = 0;
++   int pending = 0, status = -1;
++
++   if (waited_ms)
++      *waited_ms = 0;
++   if (pending_last)
++      *pending_last = 0;
++   if (handle < 0)
++      return 1;
++   for (;;) {
++      OrbisVideoOutFlipStatus st;
++      memset(&st, 0, sizeof(st));
++      pending = sceVideoOutGetFlipStatus(handle, &st) == 0 ? (int)st.numFlipPending : 0;
++      settled = pending <= 0 ? settled + 1 : 0;
++      if (settled >= 5) {
++         status = 0;
++         break;
++      }
++      if (os_time_get_nano() >= deadline)
++         break;
++      sceKernelUsleep(4000);
++   }
++   if (waited_ms)
++      *waited_ms = (unsigned)((os_time_get_nano() - started) / 1000000ull);
++   if (pending_last)
++      *pending_last = pending;
++   return status;
++}
+
+===== ANEXO C: 0039 =====
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude 
+Subject: [PATCH] wsi/orbis: Fit a swapchain of any size to the screen.
+
+The scan-out registers 1920x1080 buffers, and win32u (1045) forced every
+surface to that size so that no swapchain was refused. A GL title that draws
+at its window's size (WON Half-Life under Zink, 640x480) then rendered into
+one corner of the image.
+
+A swapchain of any other size now gets scan-out-sized GARLIC buffers of its
+own; each present fits the image into them (aspect kept, centred,
+nearest-neighbour, black border cleared once at allocation). Zero copy stays
+for the scan-out's own size only. Pairs with wine series 1054, which reports
+the window's client size again.
+---
+--- a/src/vulkan/wsi/wsi_orbis.c
++++ b/src/vulkan/wsi/wsi_orbis.c
+@@ -360,6 +360,12 @@
+    uint32_t pitch_px;
+    /* When this scan-out last flipped (os_time_get_nano), for wsi_orbis_idle. */
+    uint64_t last_flip_ns;
++   /* ⚠ THE SWAPCHAIN'S OWN SIZE when it is not the scan-out's: the image is scaled to fit (aspect kept, centred,
++    * black around it) in the per-frame copy. width/height above are then the scan-out's. scale_x maps each
++    * destination column of the fitted rectangle to its source column. */
++   uint32_t src_width, src_height;
++   uint32_t fit_x, fit_y, fit_w, fit_h;
++   uint32_t *scale_x;
+ };
+ 
+ /* ⚠ ONE DISPLAY, ONE OWNER. Each swapchain opens video-out for itself, and the console has one main
+@@ -389,6 +395,8 @@
+    if (so->video >= 0)
+       sceVideoOutClose(so->video);
+    so->video = -1;
++   free(so->scale_x);
++   so->scale_x = NULL;
+ }
+ 
+ /* The same two-second bound WSI_ORBIS_THROTTLE_NS gives the flip-slot wait and teardown. */
+@@ -483,6 +491,35 @@
+    if (so == NULL)
+       return NULL;
+    so->video = -1;
++   so->src_width = width;
++   so->src_height = height;
++   /* ⚠ SCALED, NOT CORNERED. Upstream win32u sizes a swapchain to its window and asks for STRETCH scaling; a
++    * window smaller than the screen (WON Half-Life's 640x480 GL) drew into one corner of a 1920x1080 image
++    * while this WSI showed the whole image (2026-11-05). Any other size now gets scan-out-sized buffers of
++    * our own and is fitted into them per frame. Zero copy is for the scan-out's own size only. */
++   if (addrs == NULL && (width != WSI_ORBIS_SCANOUT_WIDTH || height != WSI_ORBIS_SCANOUT_HEIGHT)) {
++      if ((uint64_t)WSI_ORBIS_SCANOUT_HEIGHT * width >= (uint64_t)WSI_ORBIS_SCANOUT_WIDTH * height) {
++         so->fit_w = WSI_ORBIS_SCANOUT_WIDTH;     /* wider than 16:9: full width, bars above and below */
++         so->fit_h = (uint32_t)((uint64_t)height * WSI_ORBIS_SCANOUT_WIDTH / width);
++      } else {
++         so->fit_w = (uint32_t)((uint64_t)width * WSI_ORBIS_SCANOUT_HEIGHT / height);   /* 4:3 and the like */
++         so->fit_h = WSI_ORBIS_SCANOUT_HEIGHT;
++      }
++      so->fit_x = (WSI_ORBIS_SCANOUT_WIDTH - so->fit_w) / 2;
++      so->fit_y = (WSI_ORBIS_SCANOUT_HEIGHT - so->fit_h) / 2;
++      so->scale_x = so->fit_w != 0 && so->fit_h != 0 ? malloc(sizeof(*so->scale_x) * so->fit_w) : NULL;
++      if (so->scale_x == NULL) {
++         free(so);
++         return NULL;
++      }
++      for (uint32_t x = 0; x < so->fit_w; x++)
++         so->scale_x[x] = (uint32_t)((uint64_t)x * width / so->fit_w);
++      mesa_logi("wsi/orbis: %ux%u swapchain scaled to %ux%u at %u,%u on the %ux%u scan-out", width, height,
++                so->fit_w, so->fit_h, so->fit_x, so->fit_y, WSI_ORBIS_SCANOUT_WIDTH, WSI_ORBIS_SCANOUT_HEIGHT);
++      width = WSI_ORBIS_SCANOUT_WIDTH;
++      height = WSI_ORBIS_SCANOUT_HEIGHT;
++      pitch_px = 0;
++   }
+    so->width = width;
+    so->height = height;
+    so->count = count;
+@@ -960,6 +997,15 @@
+                    "whatever was there before; only the timings mean anything in this run.");
+          said = true;
+       }
++   } else if (so->scale_x != NULL) {
++      /* Nearest-neighbour fit; the border was cleared when the buffers were made and is never written. */
++      for (uint32_t y = 0; y < so->fit_h; y++) {
++         const uint32_t *const in = (const uint32_t *)((const uint8_t *)src +
++                                                       (size_t)((uint64_t)y * so->src_height / so->fit_h) * src_pitch);
++         uint32_t *const out = (uint32_t *)(dst + (size_t)(so->fit_y + y) * dst_pitch) + so->fit_x;
++         for (uint32_t x = 0; x < so->fit_w; x++)
++            out[x] = in[so->scale_x[x]];
++      }
+    } else if (src_pitch == dst_pitch) {
+       memcpy(dst, src, (size_t)dst_pitch * so->height);
+    } else {
+@@ -1056,7 +1102,7 @@
+     * ORBIS_WSI_POISON=1. */
+    if (getenv("ORBIS_WSI_POISON") != NULL) {
+       uint32_t *const p = (uint32_t *)src;
+-      const size_t    n = (size_t)src_pitch / 4 * so->height;
++      const size_t    n = (size_t)src_pitch / 4 * so->src_height;
+       static bool     said;
+ 
+       for (size_t i = 0; i < n; i++)
+@@ -1074,7 +1120,7 @@
+       const uint32_t    rows = verify != NULL ? (uint32_t)strtoul(verify, NULL, 10) : 0;
+ 
+       if (rows != 0) {
+-         const uint32_t n = rows < so->height ? rows : so->height;
++         const uint32_t n = so->scale_x != NULL ? 0 : rows < so->height ? rows : so->height;
+          static unsigned said;
+ 
+          for (uint32_t y = 0; y < n && said < 4; y++) {
+@@ -1120,7 +1166,7 @@
+     * magnitude slower than one from ordinary RAM. This function reads the comparison band twice per frame
+     * (compare, then store), so pointing it at `dst` made an opt-in diagnostic cost more than the copy it was
+     * measuring alongside. `src` holds the same pixels in the driver's cached ONION arena. */
+-   wsi_orbis_frame_stats(src, so->width, so->height, src_pitch);
++   wsi_orbis_frame_stats(src, so->src_width, so->src_height, src_pitch);
+ 
+    /* Overlay the desktop cursor after the scene has been copied and before
+     * video-out takes ownership of this buffer. */
+--- a/src/vulkan/wsi/wsi_orbis.h
++++ b/src/vulkan/wsi/wsi_orbis.h
+@@ -63,6 +63,11 @@
+ 
+ /* The title's own frames while no swapchain presents (wsi_orbis.c, "The title's own frames"); exported to the
+  * title as pw_videoout_idle / pw_videoout_show_tiled / pw_videoout_quiesce by src/native/pw_vulkan_radv_ps4.c. */
++/* The scan-out every swapchain is shown on (win32u ps5drv: "the scanout is 1920x1080, not any size"). A swapchain of
++ * another size is scaled to fit it (Mesa patch 0039) and never registered zero-copy. */
++#define WSI_ORBIS_SCANOUT_WIDTH  1920u
++#define WSI_ORBIS_SCANOUT_HEIGHT 1080u
++
+ bool wsi_orbis_idle(void);
+ void *wsi_orbis_title_frame_begin(int *status);
+ int wsi_orbis_title_frame_flip(void);
+--- a/src/vulkan/wsi/wsi_common_headless.c
++++ b/src/vulkan/wsi/wsi_common_headless.c
+@@ -920,7 +920,11 @@
+       const char *const force_copy_env = getenv("ORBIS_WSI_FORCE_COPY");
+       const bool force_copy = force_copy_env != NULL && force_copy_env[0] != '\0' &&
+                               force_copy_env[0] != '0';
+-      bool direct = !force_copy && chain->base.image_count <= ARRAY_SIZE(addrs);
++      /* Zero copy only at the scan-out's own size: any other size is fitted to the screen in the copy
++       * (wsi_orbis_scanout_create), and registering a smaller image would show it in a corner. */
++      bool direct = !force_copy && chain->base.image_count <= ARRAY_SIZE(addrs) &&
++                    pCreateInfo->imageExtent.width == WSI_ORBIS_SCANOUT_WIDTH &&
++                    pCreateInfo->imageExtent.height == WSI_ORBIS_SCANOUT_HEIGHT;
+ 
+       if (force_copy)
+          mesa_logi("wsi/orbis: ORBIS_WSI_FORCE_COPY - using owned scan-out buffers instead of registering "

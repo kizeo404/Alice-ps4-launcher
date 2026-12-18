@@ -1,0 +1,72 @@
+INVESTIGACION AMPLIA Y AJUSTES UE3 — 07/12/2026
+===============================================
+
+Motivo: estancamiento en 36-50 fps pese a todos los A/B del runtime nativo.
+Se decidio parar de tocar el runtime y buscar fuera: guias de PC, foros,
+SteamDB/ProtonDB, opciones de DXVK y repos de Salru13.
+
+FUENTES CONSULTADAS
+-------------------
+- Steam "PC Port Improvement Guide 2021" (id 2565904373).
+- Steam "Ultimate Tweak Guide" (id 932475634).
+- ProtonDB Alice Madness Returns (app 19680).
+- RetroResolve: Steam Deck settings and performance.
+- Guru3D: "Alice: The Madness Returns - Physx tweaks, optimizations".
+- DSOGaming: PC Performance Analysis.
+- dxvk.conf 1.9.2 / 2.4.1 / master y d3d9_options.h/.cpp.
+- PR 5350 de DXVK (buffer mapping).
+- Repos Salru13/JkFlow, JkPro, Jk4Speed y sus issues (sin resultados utiles).
+
+HALLAZGOS
+---------
+1) El cuello NO es VRAM ni GPU: los contadores de la consola marcan 3-5% de
+   VRAM y 20-25% de RAM; radv.log mostraba 0-13 ms de espera de GPU y 3,2-3,5
+   nucleos de CPU ocupados. Es el traductor x86 de Wine + el motor UE3.
+
+2) Las guias de PC coinciden en que PhysX es el mayor coste variable:
+   "PhysX on low = 60fps rocksolid; Medium = 60 con bajadas a 45; High = 15-20
+   al pelear". Nuestro PhysXLevel ya es 0 (Low), así que no hay margen ahi.
+   El nucleo no puede ir mas bajo.
+
+3) Los ajustes UE3 que NO teniamos y que las guias recomiendan:
+   - [TextureStreaming] PoolSize=140 (default) -> 512. Guia sugiere 280-1024;
+     la memoria sobra, asi que 512.
+   - MinTimeToGuaranteeMinMipCount=2 -> 0 y MaxTimeToGuaranteeMinMipCount=12
+     -> 0: elimina el buffer de espera de texturas (pop-in y microcortes).
+   - bUseBackgroundLevelStreaming=True -> False: guia dice que arregla mucho
+     stuttering en Alice y que no causa bugs. MadnessPatch ya lo pone a 0 en
+   juego, pero el config seguia en True.
+   - AliceGame.ini MaxPhysicsSubsteps=10 -> 5: UE3 usa 10, el default es 5.
+   - MaxActiveDecals=100 -> 50.
+   - ApexDestructionMaxChunkIslandCount=150 -> 50.
+   - DebrisLifetime=60.0 -> 30.0.
+
+4) Opciones de DXVK D3D9 que NO hemos probado y que existen en el cliente:
+   allowDirectBufferMapping, allowDiscard, allowDoNotWait,
+   deviceLocalConstantBuffers, generalHazards, lenientClear, numBackBuffers,
+   tearFree, supportVCache. No hay evidencia de que mejoren este juego; se
+   dejan para un A/B posterior si los ajustes UE3 no bastan. El PR 5350 de
+   DXVK cambia justo el mapeo de buffers, sin结论 publicado para Alice.
+
+5) INFLIGHT=2 no mejoro: el log confirmo "inflight=2" pero la medicion sigue
+   en 36-50. Se retira del perfil.
+
+CAMBIOS APLICADOS
+-----------------
+wine64_main.c:
+- alice_force_ue3_tweaks(dir): reescribe AliceEngine.ini y AliceGame.ini en
+  cada arranque (UE3 los reescribe al salir, igual que el video).
+- Se llama desde alice_settings(prefix, 0), junto a alice_force_video().
+- Se elimino "env = DXVK_PS4_NATIVE_INFLIGHT=2" del perfil.
+- PRX sha256 afba1b7d66fc9e6074b7a19f321417460d015d5373c0a2a4f100458e1ef1d39c
+- Pkg: IV0000-ALIC00001_00-ALIC000010000000-ue3tweaks.pkg, validado.
+- Se borro nativeonly.pkg. Quedan fpshud, inflight2, ue3tweaks.
+
+NO se tocaron los logs: DXVK_LOG_LEVEL=info, DXVK_PS4_FPS_LOG=1,
+DXVK_PS4_FPS_HUD=fps y SDL_LOGGING siguen activos.
+
+QUE PROBAR
+----------
+Instalar ue3tweaks.pkg, entrar en partida y comparar el contador con los
+36-50 de antes. Si mejora, siguiente paso seria ajustar numBackBuffers o
+tearFree en dxvk.conf, una variable cada vez.

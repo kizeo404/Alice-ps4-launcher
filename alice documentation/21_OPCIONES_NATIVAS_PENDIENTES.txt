@@ -1,0 +1,74 @@
+SEGUNDA PASADA A REPOS — OPCIONES NATIVAS SIN USAR
+==================================================
+
+Fecha: 07/12/2026
+Fuentes: Salru13/JkFlow, Salru13/JkPro, Salru13/Jk4Speed, fork de JkFlow,
+issues de los tres repos (sin resultados utiles) e issues de DXVK.
+
+DIFERENCIA ENCONTRADA Y APLICADA
+--------------------------------
+JkFlow y JkPro ponen siempre:
+    DXVK_PS4_NATIVE_ONLY=1
+y ademas NO ponen DXVK_LOG_PATH, para que el cliente encuentre dxn_arm.txt en
+el directorio del juego. Nuestro perfil tenia DXVK_PS4_NATIVE=menu y las
+aceleraciones, pero NO tenia NATIVE_ONLY.
+
+Comentario real de JkFlow launcher/src/bl_native.h:
+    "with DXVK_PS4_NATIVE_ONLY=1 a native failure ends the game (D16)"
+Es decir, sin esa variable el cliente puede caer al dispositivo PE de fallback
+en parte de las operaciones. En nuestro log anterior aparecia
+"BLUR_DXN_ARM absent ... native mode not armed: PE device" antes de armar el
+archivo; ahora el arma se consume ("consumed=1 mode=oneshot") pero NATIVE_ONLY
+no estaba puesto.
+
+Cambio aplicado:
+- PW_GAME_DEBUG_ENV_MAX: 24 -> 28 (el perfil tenia exactamente 24 variables;
+  sin subir el limite no cabia la nueva). PW_WINE_START_MAX_ENV sigue en 64.
+- Anadida "env = DXVK_PS4_NATIVE_ONLY=1" al perfil.
+- PRX sha256 c59a8b6c951d5faba1c3f7690eb8149166b3f9406e8f6c839062896c7901b198
+- Pkg: IV0000-ALIC00001_00-ALIC000010000000-nativeonly.pkg, validado.
+- Se borro aaoff.pkg por ser el mas antiguo. Quedan nativeonly, syncspin, nomsaa.
+
+OPCIONES QUE NO SE HAN USADO (y por que)
+----------------------------------------
+DXVK_PS4_NATIVE_INFLIGHT=2
+    El test del cliente dice: "Present waits for the frame two back". Nuestro
+    log muestra "BLUR_DXN_MENU perf003 ... inflight=1". Podria suavizar el
+    ritmo de presentacion a costa de mas latencia. Candidato para el proximo
+    A/B si NATIVE_ONLY no basta.
+DXVK_PS4_NATIVE_LATENCY=n
+    Se envia una vez al servidor ("latency_sent"); campo device_latency. Sin
+    medida publicada en los repos.
+DXVK_CONFIG_FILE
+    JkFlow apunta explicitamente al dxvk.conf de su cache; nosotros usamos el
+    dxvk.conf junto al exe, que es leido correctamente ("Found config file").
+DXVK_PS4_FPS_HUD=0|fps
+    JkPro lo fija; el nuestro no lo pone y no hay HUD de DXVK visible. El HUD
+    del usuario es el de GoldHEN.
+DXVK_PS4_CS_PROFILE=0, DXVK_PS4_RACE_LOCK=0, PW_PS4_FORCE_EXEC=0
+    Ya tenemos RACE_LOCK y FORCE_EXEC; CS_PROFILE no puesto equivale a 0.
+DXVK_PS4_D3D9_THREAD* (SPIN_US, YIELD, RING_KB, BATCH)
+    Estan en jk4speed.ini.base pero JkPro los descarta:
+    "bench-verified set; no DXVK_PS4_D3D9_THREAD* (presents stopped after ~20s)".
+DXVK_PS4_JOB_SPIN_US / CS_SYNC_SPIN_US / MAIN_SAMPLE / CENSUS / DRAWTRACE
+    Son diagnostico o ajustes finos sin medida publica. No se tocan mientras
+    necesitemos los logs.
+PW_SYNC_PROFILE / PW_EVENT_PROFILE
+    Solo aumentan el volumen de logs.
+
+LO QUE NO SE PUEDE APROVECHAR
+-----------------------------
+- JK4_NFX (batching/dedupe de efectos) termina en
+  "JK4_NFX refused: not speed.exe v1.3".
+- NFS_FASTCULL, NFS_SHADOW_DETAIL, NFS_PACE, NFS_CSISLOCK, NFS_WORLD_LOD y
+  BLUR_* exigen speed.exe v1.3 o Blur.exe verificado. Alice no cumple.
+- No hay issues utiles en los repos de Salru13; los issues de DXVK sobre
+  frame pacing son de PC con nvidia/amd y no aplican a este stack.
+
+QUE PROBAR CON nativeonly.pkg
+-----------------------------
+1. Instalar y arrancar una vez; el log debe seguir mostrando
+   "BLUR_DXN_ARM consumed=1 mode=oneshot" y no debe aparecer "PE device".
+2. Comparar cortes iniciales y si se alcanza 60 estable.
+3. Si no mejora, siguiente A/B: DXVK_PS4_NATIVE_INFLIGHT=2 (una sola variable).
+4. Reversion: syncspin.pkg sigue instalado en la consola.

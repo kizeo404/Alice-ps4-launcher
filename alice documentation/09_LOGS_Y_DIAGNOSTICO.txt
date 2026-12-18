@@ -1,0 +1,127 @@
+LOGS Y DIAGNOSTICO
+==================
+
+Logs en la consola
+------------------
+Ruta:
+    /data/prospero-win/logs/deep.log
+    /data/prospero-win/logs/AliceMadnessReturns_d3d9.log
+    /data/prospero-win/logs/wowprospero.log
+
+WinePS4 experimental:
+    /data/WinePS4/wine.log
+    /data/WinePS4/boot-trace.log
+
+Bajar logs
+----------
+python3 - <<'PY'
+from ftplib import FTP
+import os
+d='~/alice/logs/console/<sesion>'
+os.makedirs(d,exist_ok=True)
+f=FTP(); f.connect('<console-ip>',2121,timeout=20); f.login('anonymous','')
+f.cwd('/data/prospero-win/logs')
+for n in f.nlst():
+    if n.lower().endswith('.log') and 'session' not in n:
+        with open(os.path.join(d,n.split('/')[-1]),'wb') as fp:
+            f.retrbinary('RETR '+n,fp.write)
+f.quit()
+PY
+
+Que buscar en deep.log
+----------------------
+- session_end reason=alice-direct-profile-invalid
+    El perfil fue rechazado. Casi siempre variable env de familia no permitida
+    o capacidad excedida.
+- PW_WINE64 Alice arguments=...
+    Muestra -log, -nostartupmovies y -LANGUAGE=.
+- PW_WINE64 Alice language chose=...
+    Idioma guardado.
+- PW_WINE64 debug_env=...
+    Lista de variables debug que llegaron al Wine start.
+- PW_WINE64 profile id=... show_fps=... framegen=...
+    Confirma perfil, fps toggle y framegen.
+- seed245 status=present files=1808 copied=0 ms=199
+    Confirma que el seed no es el cuello.
+- fast_clock=on tsc_hz=... calibration=ok
+    Reloj calibrado.
+- PW_PERF window_ms frames fps avg_frame_ms worst_frame_ms stalls
+    Contador del title, no fps del juego.
+- alive tick sink_calls frames_put shown vk_shown vk_busy
+    Estado del present sink.
+
+Que buscar en AliceMadnessReturns_d3d9.log
+------------------------------------------
+- DXVK: v1.10.3
+    Cliente nativo JkPro tambien reporta 1.10.3.
+- BLUR_FG260 generated=N slow_skips=M
+    Framegen. Con el build final debe estar ausente.
+- fps_tenths=299
+    29,9 fps reales.
+- fps_tenths=598/599
+    59,8/59,9 fps reales/presentados.
+- ResetSwapChain + Width/Height
+    Cambios de resolucion. Al arranque deben ser solo 1920x1080; ver dos resets
+    1280x720 -> 1920x1080 indicaba config revertida.
+- BLUR_DXN_ARM absent/ready
+    Estado del camino nativo.
+- MESA_SHADER_CACHE_DIR y errores de shader cache.
+- D3D9Format::Unknown en depth stencil aparece en logs sanos, no es error fatal.
+
+Busqueda rapida:
+    grep -n -i "ResetSwapChain\|Width:\|Height:\|fps_tenths\|BLUR_FG260\|BLUR_DXN" AliceMadnessReturns_d3d9.log
+
+Logs locales por sesion
+-----------------------
+Carpetas utiles:
+    logs/console/fg-current
+    logs/console/fg-deep
+    logs/console/native-run
+    logs/console/native4-stability
+    logs/console/shrink-black
+    logs/console/shrink-clue
+    logs/console/shrink-after-restart
+    logs/console/aa-check
+    logs/console/psinput-ce
+
+Cada sesion guarda deep.log y AliceMadnessReturns_d3d9.log.
+
+Evidencias historicas importantes
+---------------------------------
+- fg-current: generated=6901 slow_skips=16, motor 30, present 60.
+- fg-slow: generated=1 slow_skips=324 con FG_SLOW_MS=12/20.
+- fg-deep: 178 s de arranque, CPU ~2 nucleos.
+- native-run: DXVK v1.10.3, 0 BLUR_FG260, fps 59-60 con cliente JkPro.
+- native4-stability: promedio ~59,1 fps, reset solo al arranque.
+- shrink-clue: resets 720->1080 y otra vez 720->1080 al cambiar resolucion;
+  configs con segundo ResX/ResY en 1280x720.
+- shrink-after-restart: configs reescritos y debug_env con SDL_GAMECONTROLLERTYPE.
+- psinput-ce: session_end reason=alice-direct-profile-invalid por SDL_ no permitida.
+
+Errores interpretados
+---------------------
+CE-348780:
+    En este proyecto casi siempre fue perfil invalido, no corrosion del pkg.
+    Ver deep.log. Causas vistas: demasiadas env, DXVK_HUD manual, SDL_ no
+    permitida.
+
+"Module not found" en WinePS4:
+    WINEDLLOVERRIDES=dinput8=n borraba los overrides de DXVK. Corregido con
+    d3d8,d3d9,d3d10core,d3d11,dxgi,dinput8=n.
+
+Loading de 600-700 s:
+    Configs UE3 en LF. Restaurar CRLF.
+
+Negro al encoger:
+    No hay ResetSwapChain al hacerlo. Relacionado con MSAA y/o estado del render
+    target. 720p y MaxMultisamples=1 lo evitan.
+
+Checklist de diagnostico
+------------------------
+1. Bajar logs.
+2. grep session_end en deep.log.
+3. grep arguments/debug_env/language chose.
+4. grep fps_tenths y BLUR_FG260 en d3d9.log.
+5. grep ResetSwapChain y Width/Height.
+6. Ver configs actuales por FTP antes de culpar al build.
+7. Cambiar una sola cosa, reconstruir, instalar y comparar.

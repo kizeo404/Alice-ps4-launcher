@@ -1,0 +1,155 @@
+ICONOS XBOX EN LOS CALLOUTS IN-GAME — DIAGNOSTICO Y PARCHE
+===========================================================
+
+Fecha: 06/12/2026
+Sintoma: al continuar la partida aparecen avisos "Pulsa RB para esquivar" y
+"Pulsa LT para concentrarte en un enemigo" con iconos Xbox 360, aunque el
+objetivo es PS3.
+
+NO ES CULPA DE SDL
+------------------
+La configuracion de la consola es correcta:
+    /data/Alice/Game/Alice2/Binaries/Win32/MadnessPatch.ini
+    [Input] UseSDLControllerInput = 1
+    [Input] EnableControllerIcons = 1
+    [Input] UsePS3ControllerIcons = 2
+    [Input] InvertShoulderTriggers = 1
+
+IniHelper lee <directorio del modulo>\MadnessPatch.ini
+(SystemHelper::GetModulePath() + "\\MadnessPatch.ini"), es decir el INI al lado
+del dinput8.dll en Binaries/Win32. No hay otra copia en el prefijo.
+
+En MadnessPatch, DesiredControllerIconSet() es:
+    if (UsePS3ControllerIcons == 1) return 2;  // Xbox
+    if (UsePS3ControllerIcons == 2) return 3;  // PS3
+    return (GetGamepadStyle() == PlayStation) ? 3 : 2;
+
+Con UsePS3ControllerIcons=2 devuelve 3 SIEMPRE, sin mirar SDL ni el estilo del
+mando. Por tanto los iconos Xbox NO vienen de que SDL detecte un Xbox.
+
+LA CAUSA REAL: g_State.isUsingGamepad
+-------------------------------------
+Codigo real de CalloutIcons (ScriptPatches.cpp):
+
+    static void CalloutIcons(Site&, Frame*, void* result)
+    {
+        if (result && g_State.isUsingGamepad && *result == 2 &&
+            DesiredControllerIconSet() == 3)
+            *result = 3;
+    }
+
+El hook se instala de forma incondicional en
+"Function AliceGame.AliceGFXMovie.GetCalloutPlatform" (InstallSite(calloutSite)
+no tiene condicion; ScriptFixes=1). El valor UsePS3=2 esta bien. La unica
+condicion que puede fallar es g_State.isUsingGamepad.
+
+g_State.isUsingGamepad se actualiza cada frame en MainLoop.cpp:
+
+    if (g_State.AlicePlayerController && g_State.AlicePlayerController->PlayerInput)
+        g_State.isUsingGamepad = PlayerInput->bUsingGamepad;
+
+Es decir, no lo decide MadnessPatch ni SDL: lo decide el flag interno de UE3.
+Si el callout aparece antes de que UE3 haya registrado una pulsacion de mando
+dentro del juego, el flag sigue en false y el hook no convierte el icono. Las
+pulsaciones del launcher/titulo llegan como eventos de teclado, no como
+entrada de gamepad de UE3, asi que no lo ponen a true.
+
+El juego es un titulo PC XInput: todo entra como XINPUT_STATE con nombres Xbox
+(RB/LT). Eso es normal y esperado. Lo que MadnessPatch hace es reescribir el
+"platform" que usa el GFx para elegir el set de iconos; en los callouts esa
+reescritura estaba supeditada al flag de UE3.
+
+EL CAMINO DEL MENU ES DISTINTO
+------------------------------
+MenuIcons usa ControllerHelper::IsConnected() en vez de isUsingGamepad. Por eso
+el menu y los callouts pueden mostrar sets diferentes. Si el menu muestra PS3
+pero los callouts Xbox, esto confirma el diagnostico.
+
+PARCHE PREPARADO (2 bytes)
+--------------------------
+DLL desplegado en la consola:
+    /data/Alice/Game/Alice2/Binaries/Win32/dinput8.dll
+    1691136 bytes, sha256 177718dfaaa0546c9a107b0b6814f645ef88dc17b72f4e28af2f4080a26fa980
+    backup local: logs/console/nomsaa-icons/dinput8.dll.console
+
+Desensamblado real de CalloutIcons en 0x10068560:
+
+    10068560: push %ebp
+    10068561: mov %esp,%ebp
+    10068563: mov 0x10(%ebp),%eax
+    10068566: test %eax,%eax
+    10068568: je 0x10068597
+    1006856a: cmpb $0x0,0x10192281       ; g_State.isUsingGamepad
+    10068571: je 0x10068597             ; <-- aqui se sale
+    10068573: cmpl $0x2,(%eax)
+    10068576: jne 0x10068597
+    10068578: mov 0x101a35a8,%ecx        ; UsePS3ControllerIcons
+    1006857e: cmp $0x1,%ecx
+    10068581: je 0x10068597
+    10068583: cmp $0x2,%ecx
+    10068586: je 0x10068591
+    10068588: cmpl $0x1,0x10192354
+    1006858f: jne 0x10068597
+    10068591: movl $0x3,(%eax)           ; PS3
+    10068597: pop %ebp; ret
+
+Parche:
+    VA 0x10068571, offset de fichero 0x67971
+    original: 74 24     (je 0x10068597)
+    parche:   90 90     (nop nop)
+
+Efecto: se ignora el flag de UE3. Siguen aplicando las demas condiciones
+(result==2, UsePS3 != 1, y autodeteccion PlayStation cuando UsePS3=0). Con
+UsePS3=2 el callout siempre se convierte a 3.
+
+NO se toca:
+- XInputGetState / InvertShoulderTriggers (L2 sigue encogiendo).
+- SDL ni gamecontrollerdb.
+- MenuIcons.
+- Ninguna parte del juego ni del DXVK.
+
+Script:
+    scripts/patch-madnesspatch-icons.py
+    python3 scripts/patch-madnesspatch-icons.py <dinput8.dll consola> <dir salida>
+    python3 scripts/patch-madnesspatch-icons.py <dinput8.dll> /tmp/x --check
+
+Salida:
+    out/dinput8-psicons/dinput8.dll
+    sha256 ad47df9571f601e6e9cbd35ae72845634ce6c9087ee8b5ade46ac5ca56afcb68
+
+Verificacion con objdump:
+    1006856a: cmpb $0x0,0x10192281
+    10068571: nop
+    10068572: nop
+    10068573: cmpl $0x2,(%eax)
+    10068591: movl $0x3,(%eax)
+
+OBSERVACION DEL USUARIO (06/12/2026)
+-------------------------------------
+" Solo mostro un rato luego creo que cambio rapidamente al icono real. "
+Esto confirma el diagnostico: el callout se evalua de nuevo en cuanto UE3 pone
+PlayerInput->bUsingGamepad = true, y entonces el mismo hook Convierte 2 -> 3.
+No es un cambio de mando ni de SDL: es el flag de UE3 llegando tarde.
+
+DESPLIEGUE REALIZADO
+--------------------
+Con OK de Zyon99Error se sobrescribio
+/data/Alice/Game/Alice2/Binaries/Win32/dinput8.dll.
+Verificado por lectura remota:
+    1691136 bytes, sha256 ad47df9571f601e6e9cbd35ae72845634ce6c9087ee8b5ade46ac5ca56afcb68
+La version original 177718df… queda restaurable desde
+logs/console/nomsaa-icons/dinput8.dll.console.
+No hizo falta reinstalar ningun pkg.
+
+QUE HACER AHORA
+---------------
+1. Reiniciar el juego (salir al launcher y volver a entrar).
+2. Entrar en la partida y mirar el primer aviso que aparezca: debe salir ya
+   con iconos PS3, sin la ventana breve de RB/LT.
+3. Comprobar que L2 sigue encogiendo (el parche no toca XInput ni
+   InvertShoulderTriggers).
+4. Si algo falla, subir logs/console/nomsaa-icons/dinput8.dll.console a la
+   misma ruta para volver al estado anterior.
+
+Tras subir, reiniciar y comprobar que los avisos salen con iconos PS3. No hace
+falta reinstalar ningun pkg: dinput8.dll vive fuera del pkg, en /data/Alice.

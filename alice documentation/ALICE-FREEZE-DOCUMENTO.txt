@@ -1,0 +1,470 @@
+================================================================================
+ALICE: MADNESS RETURNS (PC) EN PS4 — FREEZE ALEATORIO DE ~2 MINUTOS
+Documento de diagnóstico para consulta con otra IA
+Fecha: 14/12/2026
+================================================================================
+
+================================================================================
+PARTE 0 — EXPLICACIÓN DESDE CERO (para quien no sabe nada de este proyecto)
+================================================================================
+
+0.1 QUÉ ES ESTO
+--------------------------------------------------------------------------------
+El objetivo es jugar a "Alice: Madness Returns" (juego de PC de 2011, motor
+Unreal Engine 3, ejecutable Windows de 32 bits) en una PS4 con exploit
+GoldHEN, sin que exista un port oficial. La estrategia NO es reescribir el
+juego: es ejecutar el .exe de Windows tal cual dentro de la consola, usando
+una capa de compatibilidad tipo Wine adaptada a la PS4.
+
+Para eso se empaqueta todo como si fuera un juego/homebrew más de PS4 (un
+PKG instalable, título ALIC00001), pero ese "juego" en realidad es:
+  1) Un launcher nativo de PS4 (nuestro código) que monta una pantalla de
+     carga/cargador, selector de idioma, overlay, logs y un guardián de hilos.
+  2) Una copia adaptada de Wine (la capa que traduce las llamadas Windows a
+     llamadas del sistema de la PS4) compilada para la CPU de la PS4.
+  3) Un traductor/emulador de código x86 de 32 bits (el juego es de 32 bits y
+     la PS4 es x86-64): dos backends posibles, `wow64native.dll` (ejecuta el
+     código 32-bit nativamente en modo compatibilidad, usando señales del
+     sistema para las excepciones) y `wowprospero.dll` (un traductor JIT
+     tipo QEMU/unicorn que reescribe bloques de código 32-bit a 64-bit).
+  4) DXVK (la capa que traduce Direct3D 9 de Windows a Vulkan), con un build
+     custom para PS4 (variables DXVK_PS4_*), y RADV/Mesa por debajo (Vulkan
+     → GNM, la API gráfica de la PS4).
+  5) El propio juego de PC, que NO va dentro del PKG: se sube una sola vez
+     por FTP a /data/Alice y el PKG lo referencia.
+
+En consola, al abrir el título: el launcher lee su perfil, prepara/copia un
+"prefijo" de Wine (la carpeta C:\ de Windows simulada: registros, DLLs del
+sistema, perfil de usuario) en /data/prospero-win/prefixes/blur-native248,
+arranca Wine EN EL MISMO PROCESO que el launcher (servidor Wine embebido,
+nada de procesos separados: en PS4 un título no puede lanzar procesos hijo
+Windows como en un PC), carga el EXE del juego por WoW64, aplica parches en
+memoria (ver §4), y presenta los frames del juego a pantalla completa con
+presentación propia (la vista es "window": solo se ve la ventana del juego,
+sin escritorio). L3+R3 abre un overlay (FPS, ajustes por juego).
+
+Piezas que componen el PKG (stage en
+~/alice/projects/alice-ps4/pkg-stage):
+  - eboot.bin                 stub/loader PS4 del título
+  - sce_module/relocated_wine_app.prx   el launcher (wine64_main.c) como PRX
+  - sce_module/ntdll.prx      ntdll de Wine (parte host de la PS4)
+  - sce_module/wineserver.prx el servidor Wine embebido (syscalls Windows)
+  - win/                      árbol runtime de Wine: librerías Unix
+                              (x86_64-unix/*.so) + DLLs PE de Windows
+                              (i386/x86_64) que el juego carga
+  - seed245/                  semilla del prefijo (1808 ficheros): en el
+                              primer arranque se copia a
+                              /data/prospero-win/ si falta
+  - radv-cache/, ui/, DefaultInput.ini
+  - sce_sys/param.sfo (título ALIC00001), keystone, iconos
+El PKG se construye con PkgTool.Core (SDK OpenOrbis) desde un .gp4 generado
+por scripts/make_gp4.py (build-alice-pkg.sh); es un PKG "fake-signed"
+(debug) que GoldHEN instala sin problema.
+
+En consola queda así:
+  - /data/Alice/…                       el juego (EXE ya parcheado, ver §4)
+  - /data/prospero-win/
+      prefixes/blur-native248/          prefijo Wine vivo (C:\ simulada)
+      logs/session-*.log                log principal (rotativo 0-7)
+      logs/deep.log                     diagnóstico ([guard], guestteb…)
+      logs/AliceMadnessReturns_d3d9.log DXVK
+      logs/wowprospero.log              traductor (si se usa)
+      alice-no-spinner, alice-nomovies  marcadores del launcher
+      alice-language.txt, alice-fps.txt ajustes persistentes del launcher
+      dxvk-cache/
+  - /data/pkg/                          PKGs esperando instalación (reh*)
+
+2. REPOS Y FUENTES (de dónde sale cada pieza)
+--------------------------------------------------------------------------------
+Todo el trabajo local vive en la HDD externa:
+  ~/alice/            raíz del proyecto (scripts, build/,
+                                        projects/, repos/, logs/, out/, tmp/)
+  ~/wine490-work/                       clon Wine + buildtree PS4 (symlink
+                                        a la HDD) — usado en §5.5
+
+Repos/fuentes relevantes:
+  a) prospero-win (base de todo, autor "JkFlow"/Jk4Speed): fork de Wine con
+     la serie de parches de adaptación a PS4/PS5 numerados (0001…1xxx):
+     memoria/TLS/señales/mapas host para PS4, servidor Wine embebido,
+     capa de presentación Vulkan→GNM, watchdog de esperas (0680), trazas
+     WoW64 (0920/0921), señal dirigida de hilos (0930), etc.
+     Local: build/alice-title/orbis-win/ (árbol "orbis-win" con src/ de
+     parches wine-patches-ps4/, mesa-patches-ps4/, prospero-win-patches-ps4/,
+     native/ del launcher, sdk/) y build/alice-title/native298-package277/
+     (build concreto del que sale nuestro título "native298").
+  b) Wine upstream: commit fijado 490f6d5dcbb2a5047345b8af88d114bbcaad69a8
+     (el mismo que usa OrbisDesk 04.56). Clon local en ~/wine490-work/source
+     con la serie prospero aplicada.
+  c) OpenOrbis SDK (orbis-sdk-v1, de orbis-ports/orbis-porting-kit): headers/
+     libs de PS4 + PkgTool.Core (construir/extraer/validar PKGs).
+     Local: repos/upstream/orbis-win/sdk/orbis-sdk-v1 (vía env.sh ORBIS_SDK).
+  d) ps5-payload-sdk (en ~/wine490-work/payload-sdk/ps5-payload-sdk): lld
+     especial (prospero-lld), stubs de librerías del sistema para enlazar
+     PRXs, usado en los intentos de §5.5 y por la familia de herramientas
+     "ps5 native".
+  e) foundation / ps5-native-tool (en ~/wine490-work/foundation): conversor
+     ELF→SELF/PRX para PS4/PS5. Fijado en el commit
+     30597512539e7edfde079cbcaf4a626bc0a948c5 (el que usaba JkFlow; trae
+     tooling/native/ps5-pie.ld y el fix de hashes de exports).
+  f) Mesa/RADV/Zink + DXVK: renders Vulkan. En la familia orbis-win viven
+     como árbol vk-h0 con parches mesa-patches-ps4/; DXVK en el juego es un
+     build custom PS4 (d3d9.dll de 6,8 MB en la carpeta Win32 del juego,
+     variables DXVK_PS4_* que le pasa nuestro perfil).
+  g) MadnessPatch: DLL de terceros para el Alice de PC (crashfixes/mods),
+     se copia en la carpeta del juego (no es repo nuestro; scripts/
+     apply-madnesspatch.sh). Activo en consola (el launcher lo detecta).
+  h) OrbisDesk (https://github.com/jl-casella/OrbisDesk): fork/SUCESOR de
+     prospero-win (desde W283 renombrado; base de producto W303, mismo Wine
+     490f6d5). Añade: escritorio Windows completo (Explorer con menú Inicio,
+     temas Aero/Luna/Noir), cliente Steam no oficial integrado, DOSBox Pure,
+     VLC/SeaMonkey, instalación del runtime en el primer arranque
+     (hacia /data/wine-prefix + /data/orbisdesk vía install.json con SHA-256
+     por fichero), modos NORMAL/ROOT (root = jailbreak GoldHEN para montar
+     USB/DVD como unidades D:-K:), y arranque directo a un programa sin
+     escritorio vía /data/orbisdesk/launch.txt o next.txt (+next-profile.txt
+     para elegir backend WoW64: cpu=wowprospero.dll). Releases en GitHub
+     (OrbisDesk.pkg 04.56, 1,77 GB, ORBW00002) con product-manifest.json que
+     lista los 3813 ficheros del runtime y el link_command de su eboot.
+     Clon local de referencia: ~/alice/orbisdesk-src.
+     Probado y descartado para Alice (§5.8).
+  i) REA / Ghidra / IDA: ingeniería inversa del EXE (los FUN_00xxxxxx de §4
+     salen de ahí; el EXE prístino está en tmp/opencode/exe-backup-pristine/).
+  j) GoldHEN (consola): exploit/homebrew: instala PKGs fake, servidor FTP,
+     salida de sandbox ("data mount") necesaria para leer /data/Alice.
+
+3. CÓMO SE COMPILA Y SE DESPLIEGA (flujo de trabajo real)
+--------------------------------------------------------------------------------
+Compilación (todo en la HDD, scripts del proyecto):
+  1) `bash scripts/build-title-alice.sh`
+     Compila el launcher (wine64_main.c + plataforma de prospero-win) con el
+     clang del SDK de OpenOrbis → reloc-build/eboot.bin +
+     reloc-build/prx/relocated_wine_app.prx. Antes de compilar se revisa que
+     wine64_main.c sea la variante buena (históricamente se restauró una vez
+     por error desde un .bak de diag7/guestteb).
+  2) Copia manual al stage: eboot.bin y relocated_wine_app.prx a
+     projects/alice-ps4/pkg-stage/ (+ sce_module/ntdll.prx y wineserver.prx,
+     que normalmente NO cambian; verificar sha256 contra el backup bueno).
+  3) `bash projects/alice-ps4/scripts/build-alice-pkg.sh`
+     Genera files.tsv + alice-ps4.gp4 (scripts/make_gp4.py con el Content ID)
+     y ejecuta PkgTool.Core pkg_build + pkg_validate → out/*.pkg
+     (~548 MB, el runtime Wine va dentro; el juego NO).
+Despliegue:
+  4) Juego (una vez, o al cambiar el EXE): scripts/upload-archivo-ps4.py
+     sube ~/alice/archivo ps4/Alice a /data/Alice por FTP
+     con reanudación y verificación MLSD completa (2883 ficheros, hashes).
+  5) PKG: subida por FTP (GoldHEN :2121, anónimo) a /data/pkg/ con nombre
+     …-rehNN.pkg; verificar tamaño en remoto; borrar el PKG Alice más viejo
+     salvo el rollback bueno (reh13). NUNCA tocar KINO2000.
+  6) El usuario instala el PKG desde el instalador de GoldHEN en la PS4,
+     abre el título y juega; el asistente lee /data/prospero-win/logs/ por
+     FTP para diagnosticar (session-*.log / deep.log).
+Regla de oro de las pruebas: UNA variable por build, rollback siempre
+presente en /data/pkg, y al congelarse el juego NO cerrarlo (se perdería
+el estado a capturar).
+
+4. (sigue) RESUMEN DEL PROBLEMA Y TODO LO PROBADO
+--------------------------------------------------------------------------------
+
+0. RESUMEN EN UNA FRASE
+--------------------------------------------------------------------------------
+Port homebrew de Alice: Madness Returns (PC, UE3 32-bit) a PS4 con Wine/
+prospero-win. El juego funciona (60 fps, partida guardada bien) excepto un
+freeze aleatorio cada ~5-30 min al cruzar checkpoints/transiciones: la imagen
+y el audio jugable se quedan clavados ~30-120 s y el juego revive solo sin
+perder progreso. Buscamos la causa raíz sin éxito tras MUCHAS vías probadas;
+todas están documentadas abajo con su resultado exacto.
+
+1. ENTORNO
+--------------------------------------------------------------------------------
+- Consola: PS4 Pro Baikal, firmware 12.50, GoldHEN. FTP GoldHEN puerto 2121,
+  anónimo sin contraseña. La IP rota entre <console-ip>-.107 (última
+  verificada: <console-ip>). Usuario instala/ejecuta a mano; no hay binloader.
+- PC de desarrollo: Linux, trabajo en HDD ~/alice (el SSD
+  tiene poco espacio libre; todo el trabajo pesado va en la HDD).
+- Juego en consola: /data/Alice (copia PC, 2883 ficheros, ~9,2 GB), EXE en
+  /data/Alice/Game/Alice2/Binaries/Win32/AliceMadnessReturns.exe
+  (17197944 bytes; es el EXE parcheado "reh3", ver §4).
+- Título homebrew: Content ID IV0000-ALIC00001_00-ALIC000010000000
+  (ALIC00001). Launcher propio derivado de prospero-win (JkFlow): un main
+  (wine64_main.c) que arranca Wine in-process (WoW64) con el juego, DXVK,
+  overlay propio, guardián de hilos y logs en /data/prospero-win/logs/
+  (session-N.log = log principal rotativo 0-7, deep.log = diagnóstico del
+  guardián [guard], AliceMadnessReturns_d3d9.log = DXVK).
+- En /data/pkg SOLO deben quedar 2 PKGs de Alice (regla del usuario); NUNCA
+  tocar el PKG de KINO (IV0000-KINO00001_00-KINOPS4000000001.pkg) ni otros
+  proyectos. Actualmente: reh13 (rollback bueno) + reh20 (en prueba).
+- El juego trae MadnessPatch (DLL de mods/crashfixes activa, detectada en
+  logs vía el parcheo c000 ya presente: bytes e99231307a90 "MP active") y un
+  d3d9.dll de DXVK (build custom PS4) + dinput8.dll (ASI loader) en la carpeta
+  Win32. Overrides del launcher: d3d9=n,dinput8=n,b.
+- Fuentes locales clave (carpetas, por si replicáis):
+  * ~/alice/build/alice-title/native298-package277/prospero/native/wine64_main.c
+    (launcher actual, con históricos .bak-*)
+  * ~/alice/build/alice-title/orbis-win/src/wine-patches-ps4/
+    (parches Wine de la familia prospero-win, numerados)
+  * ~/alice/projects/alice-ps4/pkg-stage (stage del PKG)
+  * ~/alice/scripts/build-title-alice.sh (compila título)
+  * ~/alice/projects/alice-ps4/scripts/build-alice-pkg.sh
+  * ~/alice/logs/console/ (capturas por sesión: reh13-freeze,
+    reh14-freeze1, reh16-freeze1, reh17-check1, reh18-check1, reh19-check1…)
+  * ~/Escritorio/alice documentacion (docs 00-38 del proyecto)
+  * Wine usado: commit 490f6d5dcbb2a5047345b8af88d114bbcaad69a8.
+
+2. FIRMA EXACTA DEL FREEZE (capturada en vivo varias veces, no cerrar el juego)
+--------------------------------------------------------------------------------
+Al cruzar un checkpoint/transición (tras escribir el .sav):
+1. El contador "audible" del log de sesión deja de avanzar (queda clavado).
+2. cpu_d (delta CPU/s del proceso) cae de ~2000-3200 a ~1100-1900.
+3. PW_GAME_STALL: ciclos begin/end cada ~6,5-6,6 s.
+4. d3d9_age (edad del último frame DXVK presentado) salta de ~20-40 ms a
+   227-424 ms y sigue creciendo: DXVK deja de presentar.
+5. El guardián de hilos (ps4_kstate, vista kernel) muestra SIEMPRE:
+   - UN hilo "wine-ps4" corriendo sin parar: +450-532 ms de CPU por ventana
+     de muestreo de 500 ms (tid kernel distinto por sesión: 100983, 101261,
+     102536…; es un hilo guest longevo creado pronto).
+   - El resto dormido (sbwait/ucond/select), 0 ready-sin-core,
+     0 locks de kernel. Wineserver vivo (kqread).
+6. El servidor de guards: 42-46 hilos, 3-4 running (el caliente + diag).
+7. Revive solo tras ~30-120 s. El progreso está a salvo (el .sav ya se escribió).
+Ejemplo reh14 (nativo): audible clavado en 38619 desde t=395,1 s;
+PW_GAME_STALL begin t=397,17 (d3d9_age=305) / end 398,69 / begin 403,81
+(d3d9_age=311) / end 405,33; hilo 100983 +456,7 ms y +531,8 ms por ventana.
+
+3. ARQUITECTURA RELEVANTE DEL LAUNCHER (wine64_main.c)
+--------------------------------------------------------------------------------
+- Perfil compilado "alice-direct" (texto en el propio .c): exe
+  Z:\data\Alice\…\AliceMadnessReturns.exe, args "-log" (+ "-nostartupmovies
+  -LANGUAGE=ESN" según marcadores/selector), dll_overrides d3d9=n,dinput8=n,b,
+  prefix blur-native248, runtime wine-wow64, graphics dxvk,
+  [runtime] cpu = native (reh18/19 probaron translator, ver §5),
+  fast_clock=true (QPC desde TSC), thread_scheduling=false.
+  desktop=1920x1080 scaling=fit, view=window, menú L3+R3, FPS HUD.
+- Marcadores en /data/prospero-win: alice-no-spinner (panel elapsed/% en vez
+  de spinner), alice-nomovies (salta intro EA), alice-language.txt (ESN…).
+  Selector de idioma propio + cinemáticas ON (bForceNoMovies=FALSE).
+- Backend WoW64 por defecto: wow64native.dll (nativo, señales nativas);
+  alternativo: wowprospero.dll (traductor x86). Log: "cpu=native
+  backend=wow64native.dll" / "cpu=translator backend=wowprospero.dll".
+- Hilo "alice diag" (1 s): alive (cpu_d, audio/audible, d3d9_age), detecta
+  stall (cpu_d<1900 durante 5 ticks) → PW_GAME_STALL begin/end y vuelca el
+  [guard] (kstate: tid, nombre, estado, CPU) dos veces a 500 ms.
+  En cada stall begin hubo históricamente un escaneo "guestteb" (ver §5.9).
+- Hashpatch en runtime (ver §4): un hilo parchea 3 sitios del EXE en memoria
+  metiendo saltos a una página stub propia en 0x16000000 con contadores de
+  presupuesto (budget) prefijados a 0x100000.
+- Salida Wine: __wine_ps5_set_output_sink (callback) → ps5log/deep.log
+  (líneas "WINE xxxx:err:…"). PERO el fprintf(stderr) crudo de cualquier
+  módulo (ntdll, wineserver) NO llega a ningún log (comprobado: cero líneas
+  "wine-ps5: slow dmem" en todos los logs históricos).
+- capture_fd() (socketpair para fd1/fd2) está DESACTIVADO en PS4 a propósito:
+  en esta kernel dup2 sobre fd 1/2 es EPERM y el socketpair no aterriza en
+  esos números (medido). Quedan los fds 1/2 cerrados si se intentara.
+
+4. PARCHES DEL EXE QUE LLEVA LA COPIA DE /data/Alice
+--------------------------------------------------------------------------------
+- EXE en disco = "reh3": 84 sitios del ConditionalRehash de UE3 forzados a
+  4096 buckets (ver §5.2). sha256 3c9ab517f6a4fd1345545c26e766f3ff5596dd3848506dba085ffe46b36489f8.
+  Backup prístino: tmp/opencode/exe-backup-pristine/ (sha 45431c08…).
+- En memoria (launcher): hashpatch de 3 finds (inner FUN_004e98a0 stride 0x20,
+  bed0 FUN_0047bed0 stride 0x54, c000 FUN_0047c000 stride 0x5c — este último
+  ya parcheado por MadnessPatch en disco, bytes e99231307a90 en reh17;
+  en reh19: e99231327a90). Orden de publicación del rehash en
+  FUN_004809a0 @0x480a1a antes de FUN_0047ebd0 (sección bed0).
+
+5. TODO LO PROBADO (cronológico, con resultado)
+--------------------------------------------------------------------------------
+5.1 CPU affinity 1 y 2 cores (usuario): freeze igual → descartado.
+5.2 ConditionalRehash a 4096 buckets (EXE): reh1 (1 sitio @0x480a01),
+    reh2 (15 sitios), reh3 (84 sitios idénticos). TODOS congelaron igual.
+    Hipótesis (cadena FName gigante por buckets cortos) refutada en disco.
+5.3 Budget en finds en runtime (launcher): reh4-reh7 parcheando los bucles
+    internos de FindOrAdd (inner/bed0; c000 ya venía de MP) con contadores
+    que cortan tras N iteraciones. reh7 tuvo UNA sesión limpia de 15 min
+    (suerte): la 2ª sesión congeló en t≈657. Sigue habiendo freeze en nativo
+    CON hashpatch activo en todas las sesiones posteriores (reh13-17, 20).
+5.4 Sampler SIGPROF (reh8/reh9): handler que muestreaba RIP de hilos.
+    AMBOS crashearon CE-34878-0 (reh8 en carga t≈19, reh9 en Start t≈98).
+    Abandonado. Probable causa: handler con código no async-safe y/o
+    interferencia con el sistema de señales de Wine (modo nativo usa
+    señales para excepciones/SEH).
+5.5 Watchdog del servidor → fichero recompilando wineserver (reh10-12):
+    Se recompiló wineserver desde Wine 490f6d5 + serie prospero, con el
+    fprintf(stderr) del watchdog (parche 0680) redirigido a
+    /data/prospero-win/logs/wine-watchdog.log (47 fprintfs en
+    thread.c/async.c/queue.c/fd.c vía wd_out_file()). El PRX resultante NO
+    carga en consola: log "cannot load the in-process server
+    /app0/win/wine/lib/wine/x86_64-unix/wineserver.so: module not found"
+    (dlopen RTLD_NOW). Probado con 3 conversores a SELF/PRX: create-fself
+    clásico, ps5-native-tool (HEAD: 12 segmentos, 0 exports — descarta),
+    ps5-native-tool fijado commit 30597512539e… de JkFlow (1ª sin exports por
+    version-script local:*; 2ª con exports y autoridad corregida
+    0x3800000000000011 igual que el original, imports libkernel/
+    libSceLibcInternal.sprx correctos, integrity valid) — sigue sin cargar.
+    Diferencias estructurales vs original sin resolver (segmentos 12 vs 8,
+    imports por hash vs nombre en plano…). Ruta aparcada.
+5.6 Watchdog por entorno + captura de fd2 (reh13/reh14):
+    WINE_PS5_WAIT_WATCHDOG=1 (el servidor lo lee) + intento de capturar fd2:
+    reh13: close(2)+open → fd 19 (no 2). reh14: al inicio de main:
+    open=13, dup2=-1 errno=1 (EPERM). La plataforma prohíbe tocar fd 0-2
+    (reservados; open() nunca los devuelve; dup2 EPERM). El propio OrbisDesk
+    registra lo mismo: "stderr_redirect method=dup2 … errno=1 …
+    method=f_dup2fd … errno=22 verified=0".
+5.7 Poke del FILE* stderr (reh15-17):
+    reh15: freopen() al stderr en main() → fichero creado, 0 bytes siempre.
+    reh16 diagnóstico: freopen devuelve NULL errno=1 (EPERM al cerrar el
+    fd 2 reservado); el objeto FILE NO sigue layout musl estándar
+    (primeras words: 5 0 0 0x80093f8c7; fileno=2).
+    reh17: comparación diferencial con un fopen de control → campo fd es
+    u32 en offset 120 (valor 2 en stderr, 19 en el control). Poke +
+    setvbuf: el fprintf del módulo principal SÍ escribe al fichero
+    (marcador "reh17 poke marker" OK, fileno=19)… pero CERO snapshots del
+    watchdog: el wineserver (PRX separado) tiene su propia copia de
+    libc/stderr y su fprintf sigue yendo al fd 2 fantasma. Conclusión:
+    cada PRX lleva su copia de libc; pokear el FILE del main no vale.
+    (También descartado: ningún "wine-ps5: slow dmem" —la otra salida
+    fprintf— ha llegado jamás a logs, coherente con §3.)
+5.8 OrbisDesk 04.56 (fork sucesor de prospero-win, jl-casella/OrbisDesk):
+    PKG oficial (ORBW00002, runtime en /data/wine-prefix + /data/orbisdesk),
+    mismo commit Wine 490f6d5. Probado de 3 formas, todas fallan con Alice:
+    a) Alone vía launch.txt (Z:\Alice\… tras corregir Z:=/data): backend
+       wow64native por defecto → crash ~7,7 s: "fault in a fault handler",
+       stack overflow en setup de excepción (hilos 0024/002c), abort.
+    b) Alone vía next.txt+next-profile.txt cpu=wowprospero.dll (traductor):
+       llega a ~9,9 s (más hilos), muere: AV no tratada c0000005 en hilo
+       trabajador (addr 0x7ffe7708c, zona dispatcher/hostexec) precedida de
+       spam "err:wow:log_reset syscall … came back replaced". Descartados
+       uno a uno: MangoHud (registro ImplicitLayers off → idéntico) y DXVK
+       (forzar d3d9=b wined3d por registro → idéntico, misma dirección).
+       Parece bug del traductor reconstruido de OrbisDesk con este juego.
+    c) Modo invitado en escritorio (mundo WoW64 de Explorer): arranca el
+       EXE pero salta el anti-tamper de UE3: diálogo "This software has
+       been modified or tampered with…" (también con dinput8=n,b). Causa
+       probable: el EXE se recoloca fuera de su base preferida 0x400000
+       (en Jk carga en base fija y pasa). OrbisDesk queda en /data como
+       huérfano inofensivo (no tocar sin orden expresa).
+5.9 Backend traductor EN NUESTRO launcher (reh18/reh19):
+    reh18 (translator + hashpatch ON): deadlock determinista al cargar
+    Nueva Partida: wowprospero.log muestra fault con pc=0x16000000 (¡la
+    página stub del hashpatch!) status=-8 accediendo a 0x005942e0; todo
+    dormido (cpu_d ~209-661). Causa: el parcheador hace mprotect RWX→RX
+    sobre páginas del juego que el traductor ya cacheó + stubs en página
+    propia → traducciones stale. (En nativo no hay caché: no pasa.)
+    reh19 (translator + hashpatch OFF, marcador alice-no-hashpatch):
+    carga y juega a ~12 fps (traductor lento)… y a t≈486 aparece EL MISMO
+    freeze giratorio (audible clavado 49901, hilo +484 ms, d3d9_age ~420).
+    ⇒ El spin NO es específico de wow64native: es el mismo bucle de espera
+    del servidor/cliente en ambos backends. Traductor descartado por
+    rendimiento y por no arreglar nada.
+5.10 Escaneo guestteb (diag6/diag7) — estado actual reh20:
+    Código ya existente en wine64_main.c (bloque en el stall-begin del diag):
+    toma los tids calientes del kstate (stat==2) y escanea los mappings del
+    proceso buscando TEB64 por firma (NtTib.Self @+0x30 == su dirección y
+    ClientId.UniqueProcess @+0x40 == getpid()), luego busca en TLS
+    (+0x1480, slots 0-15) el puntero al área CPU de WoW64
+    (machine==0x14c @+2) y lee eip@cpu+4+0xb8, ebp@+0xb4, esp@+0xc4 y 8
+    palabras de pila. Estaba desactivado ("if(0) // cine1212").
+    Sesiones antiguas (diag7): found=0 SIEMPRE (ctls=0): los candidatos
+    "Self" que salían eran nodos de listas (cproc/ctid basura), porque el
+    código leía ClientId como UN u64 (UniqueProcess|UniqueThread<<32) y
+    exigía igualdad con el pid → las TEB64 reales nunca pasaban el filtro;
+    además exigía un rango de tamaño del área CPU que el watchdog no pide.
+    reh20 (subido, EN PRUEBA ahora): cpu=native otra vez + hashpatch ON
+    (marcador borrado) + scan corregido (pid/tid u32 @+0x40/+0x44, exige
+    Self&&pid, solo machine==0x14c). Se ejecuta UNA vez por episodio de
+    stall (en el primer PW_GAME_STALL begin), tarda segundos escaneando
+    (~92M offsets en ~3,4 s medidos antes). PENDIENTE: confirmación del
+    usuario de que captura líneas "guestteb7 #…" con eip/esp en el próximo
+    freeze (no cerrar el juego al congelarse). Con el EIP, REA sobre el EXE
+    prístino nombrará la función exacta.
+
+6. PIEZAS CLAVE YA IDENTIFICADAS (del árbol de parches local)
+--------------------------------------------------------------------------------
+- 0680-server-ps5-wait-watchdog.patch (SÍ está en nuestro wineserver;
+  strings: "wine-ps5: wait snapshot", "wine-ps5: guest tid=%04x
+  eip=%08x esp=%08x ebp=%08x:"). Cada 2 s vuelca por stderr: por hilo
+  suspend/waiting/last_req/edad; si lleva >1 s fuera de wait y sin requests:
+  registros i386 y pila desde el área CPU WoW64 (TEB64+0x1480+8 → cpu;
+  eip@cpu+4+0xb8, esp@+0xc4) + critical sections presentes en la pila
+  (lock/recursion/owner/sem). Lecturas fault-tolerant vía pipe+write.
+- 0921-server-trace-wow64-context-on-select-loop.patch (NO está en nuestro
+  build; sí en el árbol): su comentario es la mejor descripción del freeze:
+  "The server's timeout watchdog cannot run while the native WoW64 suspend
+  path is spinning in repeated zero-timeout requests." Parchea el callback
+  del servidor para muestrear el TEB en los checkpoints de request cuando
+  select timeout==0 && size==0, y volcarlo por sceKernelDebugOutText
+  ("wineserver guest tid=… teb=… eip=… esp=… stack=…"). Nuestro servidor no
+  trae esa cadena; sceKernelDebugOutText en GoldHEN acaba en
+  /data/sce_logs/log.bin (16 MB, binario/cifrado, ilegible — comprobado).
+- 0930: el signal dirigido de hilos del servidor usa SIGUSR1 (shim
+  "prospero"). SIGURG (23) parece libre (verificado en headers SDK).
+- Restricciones duras de la plataforma (medidas): dup2 a fd 1/2 = EPERM;
+  open() nunca devuelve 0/1/2 (devuelve ≥13 aun tras close(2)); freopen
+  sobre stderr = NULL/EPERM; stderr es "FILE *const"; cada PRX trae su
+  copia de libc (stderr/environ propios por módulo); el campo fd del FILE
+  está en offset 120 (u32) en ESTE libc (medido por diferencial reh17).
+
+7. ESTADO ACTUAL (al escribir esto)
+--------------------------------------------------------------------------------
+- /data/pkg en consola: reh13 (rollback bueno, nativo+hashpatch, sin scan)
+  + reh20 (nativo+hashpatch+scan guestteb corregido). reh19/18/17/16/15 y
+  parciales anteriores borrados. KINO y OrbisDesk-04.56.pkg intactos.
+- Título instalado en consola: reh19 (traductor) AHORA MISMO si el usuario
+  no ha reinstalado aún; reh20 ya subido esperando instalación.
+- /data/wine-prefix + /data/orbisdesk (runtime OrbisDesk) ocupando hueco,
+  inofensivos. En user.reg del prefijo OrbisDesk quedó
+  AppDefaults\AliceMadnessReturns.exe DllOverrides="d3d9=n,dinput8=n,b".
+- Logs de todas las sesiones de esta investigación en
+  ~/alice/logs/console/<sesion>/ (reh13-freeze,
+  reh14-freeze1, reh16-freeze1, reh17-check1, reh18-check1, reh19-check1…).
+
+8. VIAS ABIERTAS / PREGUNTAS PARA LA OTRA IA
+--------------------------------------------------------------------------------
+A) Inmediata (reh20 en curso): si el scan guestteb captura eip/esp del hilo
+   caliente en el próximo freeze → identificar función en REA (candidatos
+   previos: bucle de un FindOrAdd de otro TMap no parcheado, iterador de
+   sparse-array durante el guardado, spin-wait de UE3 esperando un flag).
+   Si ctls sigue a 0: ¿dónde vive el área CPU en wow64native? ¿El puntero
+   está en TEB32 y no en los slots TLS de la TEB64? ¿Capturan los TEB64
+   de hilos guest direcciones en la región del TEB inicial (0x7ffd8000)?
+B) Sampler por señal de un disparo (diseño ya pensado, no implementado):
+   handler SIGURG (23) mínimo async-safe (solo write() de un volcado del
+   ucontext + flag; sin stdio ni locks — reh8/9 murió probablemente por
+   hacer más). Lanzar con syscall thr_kill (433 en SDK) contra el tid
+   kernel caliente que da el kstate, solo al detectar stall. En el SDK:
+   ucontext_t con uc_mcontext en +40 y gregset [23] (RSP=15, RIP=16 → rip
+   en ucontext+168, rsp en +160) según bits/signal.h — verificar contra el
+   frame real de señal de esta kernel antes de fiarse.
+C) Recompilar wineserver con salida a fichero (reh12) fijando la receta de
+   enlace PRX: el manifiesto de producto de OrbisDesk 04.56 trae su
+   "link_command" (para su eboot: ld.lld -pie --wrap=fprintf… −−script
+   link.x, base 0x1100000000). ¿Qué difiere en un .prx módulo nuestro para
+   que la PS4 lo rechace con "module not found" pese a autoridad/forzado
+   de exports correctos? Comparar SELF original vs generado campo a campo
+   (entradas, flags, tipo de programa) en local sin tocar la consola.
+D) Alternativa de captura: ¿hay alguna forma en GoldHEN/PS4 de leer el
+   destino de sceKernelDebugOutText (log.bin está cifrado) o de enganchar
+   el sink __wine_ps5_set_output_sink para que el watchdog (que usa
+   fprintf) acabe ahí? ¿Se puede interponer fprintf del módulo servidor
+   vía --wrap en su enlace sin recompilar todo el árbol?
+E) Si el EIP confirma el spin en selects zero-timeout del suspend path:
+   ¿qué invariante se rompe? (wakeup perdido del objeto esperado, flag
+   compartido que el thread señalador escribe en otra VA, timeout
+   absoluto mal convertido, interacción con PW_NATIVE_ALERT_UMTX=1 /
+   WINE_PS5_SYNC_SHARED=0 / PW_SERVER_PRIO=699 del perfil). ¿Hay algún
+   parche posterior en la familia (0920 safe-wow64-watchdog-reads,
+   0913 stalled-registry) que ya mitigue este spin y no esté aplicado?
+F) Aceptar el freeze como diseño: revivesolo en ~2 min sin perder partida.
+   reh13/reh20 nativo es jugable tal cual hoy.
+
+9. NOTAS OPERATIVAS
+--------------------------------------------------------------------------------
+- Un cambio por build de prueba; rollback siempre presente en /data/pkg.
+- Al congelarse: NO cerrar el juego; avisar y descargar logs en vivo por FTP
+  (session-*.log + deep.log) — tras cerrar, el estado se pierde.
+- Regla del usuario: solo 2 PKGs Alice en /data/pkg; jamás tocar KINO ni
+  otros proyectos; trabajo pesado siempre en la HDD, no en el SSD.
+- El usuario prueba en consola y reporta con mensajes cortos ("ya murio",
+  "estoy in game"); el asistente lee logs por FTP <console-ip>:2121.
+================================================================================
+FIN DEL DOCUMENTO
+================================================================================

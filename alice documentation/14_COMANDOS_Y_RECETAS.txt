@@ -1,0 +1,161 @@
+COMANDOS Y RECETAS
+==================
+
+Variables base
+--------------
+A="~/alice"
+B="$A/build/alice-title/native298-package277/prospero/native/wine64_main.c"
+R="$A/build/alice-title/native298-package277/prospero/src/pw_launcher_render.c"
+
+Construir titulo
+----------------
+cd "$A"
+bash scripts/build-title-alice.sh > logs/title-build-<nombre>.log 2>&1
+grep -n -i "error:" logs/title-build-<nombre>.log | head
+
+Copiar artefactos
+-----------------
+B2="$A/build/alice-title/native298-package277/reloc-build"
+S="$A/projects/alice-ps4/pkg-stage"
+cp -p "$B2/eboot.bin" "$S/eboot.bin"
+cp -p "$B2/prx/relocated_wine_app.prx" "$S/sce_module/relocated_wine_app.prx"
+
+Empaquetar
+----------
+bash projects/alice-ps4/scripts/build-alice-pkg.sh > logs/pkg-build-<nombre>.log 2>&1
+tail -1 logs/pkg-build-<nombre>.log
+
+Subir pkg
+---------
+python3 - <<'PY'
+from ftplib import FTP
+import time
+local="~/alice/out/IV0000-ALIC00001_00-ALIC000010000000.pkg"
+remote="IV0000-ALIC00001_00-ALIC000010000000-nombre.pkg"
+f=FTP(); f.connect("<console-ip>",2121,timeout=30); f.login("anonymous","")
+f.cwd("/data/pkg")
+t0=time.time()
+with open(local,"rb") as fp:
+    f.storbinary("STOR "+remote,fp,blocksize=262144)
+print("subido en",round(time.time()-t0,1),"s")
+f.quit()
+PY
+
+Bajar logs
+----------
+python3 - <<'PY'
+from ftplib import FTP
+import os
+d="~/alice/logs/console/<sesion>"
+os.makedirs(d,exist_ok=True)
+f=FTP(); f.connect("<console-ip>",2121,timeout=20); f.login("anonymous","")
+f.cwd("/data/prospero-win/logs")
+for n in f.nlst():
+    if n.lower().endswith(".log") and "session" not in n:
+        with open(os.path.join(d,n.split("/")[-1]),"wb") as fp:
+            f.retrbinary("RETR "+n,fp.write)
+f.quit()
+PY
+
+Ver estado de configs
+---------------------
+python3 - <<'PY'
+from ftplib import FTP
+import io
+f=FTP(); f.connect("<console-ip>",2121,timeout=20); f.login("anonymous","")
+paths=["/data/Alice/Game/Alice2/AliceGame/Config/DefaultEngine.ini",
+"/data/prospero-win/prefixes/blur-native248/drive_c/users/Alice/Documents/My Games/Alice Madness Returns/AliceGame/Config/AliceEngine.ini",
+"/data/prospero-win/alice-settings/Config/AliceEngine.ini",
+"/data/Alice/Game/Alice2/Binaries/Win32/MadnessPatch.ini",
+"/data/Alice/Game/Alice2/Binaries/Win32/dxvk.conf"]
+for p in paths:
+    b=io.BytesIO(); f.retrbinary("RETR "+p,b.write); s=b.getvalue().decode(errors="replace")
+    print("===",p)
+    for l in s.splitlines():
+        if any(k in l for k in ("ResX","ResY","MaxMultisamples","bForceNoMovies","UseSDL","InvertShoulder","UsePS3ControllerIcons","MaxFPS","d3d9.max")):
+            print(" ",l)
+f.quit()
+PY
+
+Verificar CRLF
+--------------
+python3 - <<'PY'
+p="archivo.ini"
+d=open(p,"rb").read()
+print("CRLF",d.count(b"\r\n"),"LF",d.count(b"\n"),"BOM",d[:3].hex())
+PY
+CRLF debe igualar LF.
+
+Grep utiles
+-----------
+grep -n -i "session_end\|debug_env\|Alice arguments\|language chose" deep.log
+grep -n -i "BLUR_FG260\|fps_tenths\|ResetSwapChain\|Width:\|Height:" AliceMadnessReturns_d3d9.log
+grep -n -i "SDL\|GUID\|gamepad" deep.log
+grep -n -i "error:\|failed\|exception" logs/title-build-*.log
+
+Extraer pkgs
+------------
+$HOME/.cargo/bin/pkgextract archivo.pkg -o salida -f
+
+Descargar release
+-----------------
+curl -L --fail --retry 10 --retry-delay 3 -o salida.pkg URL
+
+Ver hashes
+----------
+sha256sum archivo | cut -c1-24
+
+Reparaciones rapidas
+--------------------
+CE-348780:
+    Ver deep.log. Si reason=alice-direct-profile-invalid, revisar perfil:
+    nombres de env, familias permitidas y capacidades.
+
+Loading infinito:
+    Restaurar configs con CRLF desde Original o profile-seed.
+
+Module not found:
+    Verificar WINEDLLOVERRIDES completo y d3d9.dll nativo correcto.
+
+L1 encoge en vez de L2:
+    Verificar MadnessPatch.ini y gamecontrollerdb.txt. No editar bindings.
+
+Negro al encoger:
+    Verificar MaxMultisamples=1, bForceNoMovies=TRUE, ResX/ResY 1920/1080.
+    Ver d3d9.log por ResetSwapChain.
+
+Receta de un solo cambio
+------------------------
+1. Guardar copia del archivo que se va a tocar.
+2. Cambiar solo ese archivo o solo esa variable.
+3. Reconstruir solo si el cambio esta en codigo fuente.
+4. Subir con nombre nuevo.
+5. Instalar, reiniciar, probar una sola cosa.
+6. Bajar logs y comparar con la sesion anterior.
+7. Si no mejora, revertir antes de seguir.
+
+Generacion de assets UI
+-----------------------
+Los fondos se generaron con PIL desde la foto de Wonderland y la fuente TTF.
+El patron es:
+- abrir imagen,
+- resize a 1920x1080,
+- dibujar rectangulos RGBA negros al 60%,
+- dibujar texto con ImageFont.truetype(),
+- convertir a BGRX: por pixel (r,g,b) -> bytes(b,g,r,0),
+- guardar como .bin.
+
+La fuente:
+    ~/Descargas/alice_in_wonderland/Alice_in_Wonderland_3.ttf
+
+La foto:
+    ~/Descargas/photo_2026-12-05_14-12-08.jpg
+
+Espada:
+    ~/Descargas/Picsart_26-12-05_14-53-56-789.png
+
+X roja:
+    ~/Descargas/red-cross-mark-...png
+
+No regenerar assets salvo que se quiera cambiar la UI: cualquier cambio visual
+requiere reconstruir el pkg.

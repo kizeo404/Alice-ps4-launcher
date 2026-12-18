@@ -1,0 +1,106 @@
+CORRECCION DE TOGGLES Y PANTALLA DE PERFILES — 07/12/2026
+=========================================================
+
+BUG 1: SHOW FPS OFF NO APAGABA EL CONTADOR
+------------------------------------------
+Causa: en un A/B anterior anadi "env = DXVK_PS4_FPS_HUD=fps" como linea fija
+del perfil. El toggle del launcher solo cambia display.show_fps, que controla
+DXVK_HUD, pero DXVK_PS4_FPS_HUD estaba escrito en el perfil y se aplicaba
+siempre.
+
+Arreglo:
+- Se elimino la linea fija del perfil.
+- Se anade condicionalmente justo antes de pw_wine_start_environment():
+      if (game->display.show_fps)
+          extra[...] = { "DXVK_PS4_FPS_HUD", "fps" };
+- No se toco DXVK_PS4_FPS_LOG=1 (sigue generando logs de fps).
+
+BUG 2: FALTABA EL MENU DE PERFILES
+----------------------------------
+Causa: MadnessPatch.ini tenia ShowProfileCreation = 0, que oculta la pantalla
+de creacion/seleccion del juego. Ademas el marker /data/prospero-win/
+alice-autoname escribia "Alice" automaticamente, pensado para cuando la
+pantalla esta oculta.
+
+Arreglo en el launcher:
+- Nuevo archivo /data/prospero-win/alice-profiles.txt (on/off), con toggle
+  "PROFILES" en la pagina de idiomas, debajo de SHOW FPS.
+- alice_apply_profile_screen() reescribe ShowProfileCreation en MadnessPatch.ini
+  antes de arrancar Wine: 1 si PROFILES=on, 0 si off.
+- Con PROFILES=on se desactiva el autoname para no escribir sobre la pantalla
+  real de seleccion.
+- La etiqueta "PROFILES" se horneo en ui/lang.bin con la fuente de Alice;
+  la fuente del atlas no tenia las letras P/R/I/L/S.
+
+IMPORTANTE SOBRE EL SAVE 0%
+---------------------------
+El README de MadnessPatch avisa: "A save created while the screen is skipped
+won't be selectable in it if it's shown again later." Nuestro perfil "Alice"
+se creo con la pantalla saltada, asi que puede no aparecer al activar
+PROFILES. Los archivos siguen intactos en:
+    .../AliceGame/CheckPoint/Alice/{Alice2Checkpoint.sav,GameConfig_PC.CFG,PersistentData_PC.PSD}
+    .../AliceGame/CheckPoint/PC_ProfileList.sav  (30 bytes, una entrada "Alice")
+Copia de seguridad de MadnessPatch.ini antes del cambio:
+    logs/console/MadnessPatch.ini.before-profiles
+
+PC_ProfileList.sav (30 bytes) parsed:
+    00 00 00 00 | 01 00 00 00 (entradas) | 7e 7f 86 3b | 00 00 00 00 |
+    00 00 70 41 | 06 00 00 00 (longitud) | "Alice\0"
+No se ha encontrado documentacion publica del formato ni coincide con CRC32
+de "Alice". Por eso no se ha intentado crear/borrar/renombrar perfiles
+directamente desde el launcher: eso podria romper la lista. Se usa la pantalla
+del propio juego, que ya sabe crear, borrar y renombrar.
+
+DESPLIEGUE
+----------
+PRX sha256 0f10db54ab08273b5d85617423f09492f042c0ba05d7cb8c0573357019340570
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-toggles.pkg, validado.
+Se borro fpshud.pkg. Quedan inflight2, ue3tweaks, toggles.
+
+ACTUALIZACION 07/12/2026 (SEGUNDA CORRECCION)
+---------------------------------------------
+El toggle PROFILES no funcionaba: alice-profiles.txt estaba en "on" pero
+MadnessPatch.ini seguia con ShowProfileCreation = 0. Causa: alice_force_key()
+exigia el '=' pegado al nombre de la clave, y el INI de MadnessPatch usa
+"ShowProfileCreation = 0" con espacios. La funcion ahora tolera espacios y
+tabs antes del '=' (probado contra una copia real del INI: 0 -> 1).
+
+Segun peticion del usuario:
+- Se QUITA el toggle PROFILES del launcher (ya no hay opcion, ni archivo
+  alice-profiles.txt, ni texto en lang.bin).
+- Se FUERZA alice_apply_profile_screen(1) en cada arranque.
+- Se desactiva siempre el autoname para no escribir sobre la pantalla real.
+- Se elimino el texto "PROFILES" horneado en lang.bin.
+
+PRX sha256 738dc673f227da665e3111461f9276cf7145c26d0506262932709270099e0a0e
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-profiles.pkg, validado.
+Se borro inflight2.pkg. Quedan profiles, toggles, ue3tweaks.
+
+PERFILES FINALES ALICE1/2/3 (08/12/2026)
+-----------------------------------------
+El usuario creo los tres nombres en la pantalla del juego. Las carpetas
+CheckPoint/Alice1, Alice2 y Alice3 se crearon con una plantilla 0%, pero eso
+hacia que el juego mostrara "continuar" en vez de "nueva partida".
+Se borraron los tres archivos de save de cada carpeta (Alice2Checkpoint.sav,
+GameConfig_PC.CFG, PersistentData_PC.PSD) tanto en la consola como en la copia
+del escritorio. Las carpetas quedan VACIAS y PC_ProfileList.sav mantiene los
+tres nombres. Asi cada perfil debe ofrecer "nueva partida" real.
+Copia final: ~/Escritorio/alice perfiles finales/
+    PC_ProfileList.sav (77 bytes)
+    Config/ con nuestras configuraciones
+    Alice1/, Alice2/, Alice3/ vacias
+Respaldo de los saves con plantilla se descarto; los archivos originales
+se pueden recuperar solo desde la copia anterior si hiciera falta.
+
+CONFIRMACION 08/12/2026: el usuario entro en ALICE1 y el juego ahora muestra
+"nuevo juego". Se verifico byte a byte que la copia del escritorio coincide
+con la consola: PC_ProfileList.sav de 77 bytes identico, tres carpetas vacias
+y Config/ con las configuraciones corregidas. Esta copia es la que se debe
+meter al pkg final para que el usuario final vea "nuevo juego".
+
+QUE PROBAR
+----------
+1. Arrancar y entrar en ALICE1: debe mostrar "nueva partida", no "continuar".
+2. Repetir con ALICE2 y ALICE3.
+3. El toggle SHOW FPS debe funcionar: OFF quita el contador en pantalla.
+4. Si aparece "continuar", buscar otro archivo de save fuera de CheckPoint.

@@ -1,0 +1,140 @@
+LAUNCHER Y UI
+=============
+
+Archivos
+--------
+Codigo:
+    build/alice-title/native298-package277/prospero/native/wine64_main.c
+    build/alice-title/native298-package277/prospero/src/pw_launcher_render.c
+    build/alice-title/native298-package277/prospero/src/pw_launcher_render.h
+    build/alice-title/native298-package277/prospero/src/pw_font_atlas.h
+
+Assets en pkg-stage/ui:
+    lang.bin        fondo del selector de idioma, 8294400 bytes (1920x1080 BGRX)
+    loading.bin     fondo del panel de carga, 8294400 bytes
+    sword.bin       cursor de espada, 22560 bytes (120x47 RGBA)
+    cross.bin       marca X roja, 2304 bytes (24x24 RGBA)
+    font.bin        atlas TTF, 75776 bytes
+
+Los binarios de UI se generan con PIL desde:
+    ~/Descargas/photo_2026-12-05_14-12-08.jpg
+    ~/Descargas/alice_in_wonderland/Alice_in_Wonderland_3.ttf
+    ~/Descargas/Picsart_26-12-05_14-53-56-789.png (espada)
+    ~/Descargas/red-cross-mark-...png (X roja)
+
+Selector de idioma
+------------------
+Funcion:
+    int pw_alice_language_render(const PwPresentTarget *target,
+                                 int selected, int chosen, int fps_on);
+
+selected: cursor actual (0..7):
+    0..5 idiomas
+    6 Launch
+    7 Show FPS
+
+chosen: idioma confirmado con X (0..5 o -1 si no hay ninguno).
+
+Elementos:
+- Fondo lang.bin con rectangulos negros al 60% y texto blanco TTF.
+- Espada blanca como cursor, dibujada con sword_blit().
+- X roja al lado del idioma confirmado, dibujada con cross_blit().
+- ON/OFF de FPS con font_text() desde font.bin.
+- By KiZeo en la esquina inferior derecha, ya horneado en lang.bin.
+
+Navegacion final:
+- D-Pad: mueve el cursor entre 8 opciones.
+- X:
+    en idioma -> guarda idioma y marca X roja.
+    en Show FPS -> alterna on/off y guarda /data/prospero-win/alice-fps.txt.
+    en Launch -> arranca el juego.
+
+Las versiones anteriores usaban L/R para cambiar foco y luego se encontro que
+confundia mas.La version final usa solo D-Pad.
+
+Panel de carga
+--------------
+Funcion:
+    int pw_alice_loading_render(const PwPresentTarget *target,
+                                const char *info, int percent);
+
+Dibuja:
+- fondo loading.bin con titulo "Alice: Madness Returns" y "Loading - please wait".
+- lineas de info con font_text() (TTF), no pixel art.
+- barra verde con percent.
+- porcentaje 0..99 calculado por loading_percent(now - started).
+
+loading_started se fija DESPUES de elegir idioma, no al arrancar el title.
+Antes el contador corría desde el menu de idioma, lo cual era incorrecto.
+
+El porcentaje es estimado, no progreso real del motor:
+    s<6  -> 0..15%
+    6-12 -> 15..33%
+    12-60 -> 33..95%
+    60-64 -> 95..99%
+    >99 nunca hasta que aparece contenido real.
+
+Texto del panel:
+    "Elapsed: NN s"
+    "NN/100"
+
+Se quitaron Wine step, frames y "Starting automatically" porque ensuciaban el
+cuadro y el usuario pidio solo tiempo y porcentaje.
+
+Fuentes
+-------
+pw_font_atlas.h define:
+    PW_FONT_ATLAS_W, PW_FONT_ATLAS_HEIGHT
+    PwFontGlyph { char c; uint16_t x,y,w,h; int8_t dx,dy; }
+    pw_font_glyphs[]
+
+font.bin guarda RGBA con alpha en el canal 4. font_text() compone los glyphs
+sobre el canvas con blending.
+
+El atlas incluye letras, digitos, ':', '/', '=', '%', espacios y las palabras
+necesarias para ON/OFF y Elapsed.
+
+Espada y X
+----------
+sword_blit() y cross_blit() hacen alpha blending sobre el canvas BGRX:
+- sword.bin se dibuja en 120x47.
+- cross.bin en 24x24.
+- posiciones actuales:
+    idioma i: sword (290, 390+i*52-5), cross (550, 390+i*52+8)
+    Launch: sword (250, 775)
+    Show FPS: sword (980, 360)
+    FPS ON/OFF: (1400, 360)
+
+historial de cambios de UI
+--------------------------
+- Se probo un rectangulo verde ancho como seleccion; tapaba el idioma.
+- Se cambio por barra fina, luego por espada.
+- La espada primero salia negra: se guardo RGBA y se blit con canal alpha.
+- Se probo X roja dibujada con glyph; luego se horneo una imagen real.
+- By KiZeo paso de izquierda a derecha y se agrando.
+- Se probo Show FPS como cuadrado verde; se cambio a texto ON/OFF.
+
+Capacidades y parser
+--------------------
+El perfil se construye en direct_profile_text. Cualquier variable nueva debe
+pertenecer a una familia permitida en pw_game_profile.c debug_env_field().
+Las familias actuales incluyen SDL_.
+
+Errores de UI que no repetir
+----------------------------
+- No usar direct_text para el panel de carga: es pixel art y el usuario pidio
+  la fuente TTF.
+- No dibujar el porcentaje con glyph '?' si el atlas no tiene el caracter.
+- No poner Show FPS como cuadrado.
+- No volver al cursor de rectangulo verde.
+- No mover By KiZeo al centro ni ponerlo dentro del cuadro del D-Pad.
+
+Validacion visual esperada
+--------------------------
+- Fondo de Wonderland en selector y carga.
+- Texto blanco con fuente Alice.
+- Espada apuntando al elemento activo.
+- X roja junto al idioma elegido.
+- ON/OFF legible a la derecha.
+- Porcentaje y barra en el panel de carga.
+- Sin escritorio de WinePS4.

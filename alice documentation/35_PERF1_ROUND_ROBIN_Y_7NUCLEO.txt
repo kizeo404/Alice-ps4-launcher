@@ -1,0 +1,285 @@
+PERF1: INVESTIGACION CPU (iHaiDeeZ WinePS4/ps4-kit + OptiUE) — 09/12/2026
+=========================================================================
+
+FTP actual: <console-ip>:2121 (anonymous, sin password)
+
+EL HALLAZGO PRINCIPAL: ROUND-ROBIN APAGADO
+-----------------------------------------
+Nuestro parche 0882 (server: round-robin scheduling) SI esta en
+wineserver.prx, pero es opt-in y nunca lo activamos:
+    log sync0: thread_scheduling=0, sin WINE_PS5_SCHED en debug_env
+En PS4 los hilos de igual prioridad son SCHED_FIFO: nunca se turnan.
+Un hilo ocupado se queda el nucleo hasta bloquear; los demas esperan
+aunque haya nucleos "libres" en otra prioridad. iHaiDeeZ lo documento
+igual en WinePS4 (NOTES.md v00.70 "CPU starvation"): lo activa por
+defecto (Threads take turns) + starvation guard, y GTA IV paso a
+37-60 fps. Su medicion v01.15: un job thread listo sin nucleo el
+38-48% de cada ventana de 10 s. Eso son nuestros tirones.
+
+QUE TRAEN iHaiDeeZ/WinePS4 y ps4-kit, y que ya tenemos
+-------------------------------------------------------
+- Round-robin + starvation guard: LO TENEMOS (0882) pero APAGADO.
+- Prioridades Windows->PS4 (patch 53 de WinePS4): lo tenemos en 0882
+  (above=699, high=698, time-critical=696/695, normal=700) y
+  PW_SERVER_PRIO=699. Walkie: el audio time-critical ya corre a 695.
+- Batching de llamadas vkCmd* de 32 bits (WinePS4 v01.06): en nuestro
+  stack lo hace el cliente nativo JkPro (NENC/ENC workers).
+- Fast waits en memoria compartida tipo ntsync: es nuestro
+  WINE_PS5_SYNC_SHARED (0887/0888). Congelaba el juego; sigue APAGADO.
+  En WinePS4 usan slices de 200 ms para que un wakeup perdido solo
+  cueste tiempo. Revisitabable, no ahora.
+- Mesa: el nuestro es 26.3.0-devel (libvulkan.prx), mas nuevo que el
+  26.0.8 de ps4-kit. RADV no es el cuello (submit path 60-230 ms/5 s).
+- Nucleo 7: WinePS4 usa mascara 0x7f para todo (v01.04: "ready with
+  no core" no era afinidad) y probaron quitar el juego del nucleo
+  compartido con el sistema (0x3f): sin cambio. Nosotros tenemos
+  pw_blur_seventh_core() sin usar en el perfil.
+
+OptiUE ("opti alice"): es solo un GUI de Windows (Qt, 35 MB) que edita
+claves UE3 de [SystemSettings] y UE4 r.*. No hay magia que copiar:
+sus tweaks UE3 son decals, sombras dinamicas, AO, bloom, motion blur,
+DoF, distortion, SpeedTree, lens flares, fog volumes, LOD bias,
+MaxAnisotropy. La mayoria recorta GPU/efectos (nuestro GPU wait es
+0 ms); los de CPU/draw-calls serian decals y sombras. Si hace falta,
+se replican con alice_force_key en el launcher (tier suave, sin
+tocar graficos apenas). De momento no se toca el INI.
+
+SEGUNDO HALLAZGO: EL DXVK.CONF DEL MK NUNCA SE PROBO
+-----------------------------------------------------
+alice_force_dxvk_conf() reescribe el archivo en cada arranque salvo
+que contenga la linea centinela "d3d9.forceSwapchainMSAA = 0".
+El conf MK no la trae -> el launcher lo revertia al de 7 lineas
+(maxFrameRate=60, maxAvailableMemory=512, evictManagedOnUnlock,
+numCompilerThreads=6) en cada boot. Por eso el usuario seguia
+viendo tirones identicos tras "copiar el conf del MK".
+
+CAMBIOS APLICADOS (09/12/2026)
+------------------------------
+Por FTP (<console-ip>), efecto en el proximo arranque:
+1. Creado /data/prospero-win/pw_sched  -> round-robin ON ya con sync0.
+2. dxvk.conf = receta MK + centinela forceSwapchainMSAA=0 (CRLF):
+   maxFrameLatency=1, presentInterval=1, memoryTrackTest=True,
+   numCompilerThreads=4, forceSwapchainMSAA=0. Verificado por FTP
+   (sha256 69aba24f...). El launcher ya no lo reescribe.
+
+Pkg perf1 (PRX 11d5753a885341b187642f01dae98554cad1586abd0537f1b36073a432bb0967):
+3. Perfil: "thread_scheduling = true" en [runtime] (permanente, ya
+   no depende del archivo marcador).
+4. Perfil: "env = PW_SEVENTH_CORE=1" (sonda 0x40 -> mascara 0x7f;
+   el log dira seventh=granted o refused).
+5. Perfil: quitado DXVK_FRAME_RATE=60 (duplicaba el tope con
+   presentInterval=1 y maxFrameRate fuera del conf).
+6. alice_dxvk_conf[] en codigo = receta MK + centinela, para que
+   cualquier reset futuro escriba el conf bueno.
+Todo lo demas igual que sync0 (SYNC_SHARED=0, spins, familia
+NATIVE_*, logs). En /data/pkg: early60, perf1, sync0.
+
+PRUEBA
+------
+1. Instalar perf1.pkg (convive con sync0 como fallback).
+2. Jugar 10-15 min en la misma zona de los tirones.
+3. Bajar logs ANTES de salir y comparar ventanas BUDGET de radv.log
+   (antes: 116/300/236/299/286/258/294/246 presents por 5 s =
+   23/60/47/60/57/51/55/49 fps, 3.2-3.5 nucleos, GPU wait 0 ms).
+4. Confirmar en deep.log: thread_scheduling=1 y linea cores
+   seventh=granted/refused.
+
+SI SIGUE SIN LLEGAR A 60 (orden de siguientes pruebas)
+-------------------------------------------------------
+a) Quitar la familia DXVK_PS4_NATIVE_* (ENC/FX workers, PRESENT_ASYNC,
+   ENC_SPLIT, FIN_STAMP...): el MK solo pone NATIVE=menu. Esos
+   workers pueden girar consumiendo nucleos.
+b) Sesion sin logs caros: winedebug -all (como MK), sin
+   SDL_LOGGING=input=debug, sin DXVK_PS4_FPS_LOG y watchdog OFF.
+   Cada uno se mide por separado si perf1 no basta.
+c) INI UE3 suave via launcher: PoolSize 140->384 (menos thrash de
+   texturas = menos tirones de streaming), MaxPhysicsSubsteps 5->3,
+   SkeletalMeshLODBias/ParticleLODBias 0->1.
+d) Plan C: probar Alice bajo WinePS4 v01.31 de iHaiDeeZ (pkg de
+   1968 MB, runtime completo distinto: Wine 11 + DXVK 3.1.1 upstream
+   sin cliente JkPro). Como experimento paralelo, no como sustituto
+   hasta ver numeros.
+
+ADDENDA — PERF1 SE CONGELA (09/12/2026)
+---------------------------------------
+Sesion perf1 (RR on, 7o nucleo, conf MK, sin DXVK_FRAME_RATE):
+- El usuario nota tirones bruscos con caidas a ~2 fps "un rato" que NO
+  tenia con sync0 (FIFO).
+- Congelamiento en t=430.9, capturado en vivo por FTP a t=471-475
+  (44+ s y contando): cpu_d ~1310 constante (solo el bucle del title),
+  audio avanzando (77k), mmap congelado, vk_shown=33.
+  Log: logs/console/perf1-frozen/deep.log
+- PW_SYNC258 = 0 (backend compartido sigue apagado): la espera
+  perdida NO es (solo) de 0887/0888, o el race es mas raro de lo que
+  la sesion de 14 min de sync0 sugeria.
+- El 7o nucleo es un NO-OP real: el log dice was=0x7f (la afinidad ya
+  era 0x7f antes de la sonda). Queda fuera como sospechoso.
+- Sospechoso principal nuevo: SCHED_RR de 0882 en ESTE stack. En
+  WinePS4 funciona con su propio montaje; aqui las caidas a 2 fps
+  sugieren que el quantum RR reparte mal entre el main thread, el
+  render thread y los workers de DXVK (todos a la misma prioridad).
+
+perf2 = perf1 SOLO con thread_scheduling=false (y marker pw_sched
+borrado por FTP, porque sin env el wineserver lo lee como fallback).
+PRX 8435e06b39a913915cbc1ab8. Si perf2 aguanta 20 min sin congelar ni
+caidas a 2 fps: RR culpable en nuestro stack, se queda apagado y el
+conf MK + sin FRAME_RATE se validan por separado. Si perf2 tambien
+congela: el race es base y ademas de SYNC_SHARED; siguiente paso
+recompilar ntdll con volcado ps5log del watchdog (parche 0980).
+
+ADDENDA 2 — PERF2 AGUANTA; EL INI NO BASTA (09/12/2026)
+------------------------------------------------------
+Sesion perf2 (FIFO, INI revertido a True por el motor):
+- 1470 s sin congelamiento. Solo stalls de carga (30.8 s al entrar).
+- RR (0882) confirmado como sospechoso: con RR hubo caidas a 2 fps y
+  freeze de 257 s; sin RR, ni lo uno ni lo otro en 24 min.
+- PERO el usuario nota cortes y maximo ~40 fps en esta sesion: el tier
+  de sombras NO estaba activo. Los dos AliceEngine.ini volvieron a
+  DynamicShadows=True / MaxShadowResolution=512 al arrancar.
+- Mecanismo: alice_settings(prefix,1) corre cada 5 s durante el juego
+  y copia prefijo->store; el motor reescribe el INI al arrancar con
+  los valores de menu. La edicion FTP quedo entre medias y perdio.
+  Ademas copy_dir solo copia si mtime/size difieren: un store editado
+  por FTP con size identico a veces ni siquiera se restaura.
+- El menu in-game guarda en el mismo INI ([SystemSettings]); el
+  launcher ya fuerza ResX/ResY/MaxMultisamples/bForceNoMovies ahi.
+
+perf3 (PRX f37cfcf8c9d0abb9bf526407):
+- alice_force_ue3_tweaks fuerza en cada boot, en prefijo y al guardar
+  el store: DynamicShadows=False, bAllowWholeSceneDominantShadows=
+  False, MaxShadowResolution=256, MaxWholeSceneDominant...=1024,
+  ShadowTexelsPerPixel=1, UnbatchedDecals=False,
+  DecalCullDistanceScale=0.6, SkeletalMeshLODBias=1, ParticleLODBias=1,
+  DetailMode=1, UseHighQualityBloom=False, MaxAnisotropy=8.
+- PoolSize 140->256, MaxPhysicsSubsteps 5->3.
+- Resto = perf2 (RR off, 7o nucleo, SYNC_SHARED=0, conf MK, sin FRAME_RATE).
+- OJO build: el primer perf3 subido salio SIN el bloque (el edit fallo
+  por conteo y la build siguio). Corregido y resubido; verificar
+  siempre strings del PRX antes de subir.
+- En /data/pkg: sync0, perf2, perf3 (perf1 borrado).
+
+Si el menu sigue mostrando SI en sombras con perf3, no pulsar
+CONFIRMAR ahi: el motor lee el INI al arrancar y el launcher lo
+refuerza; el menu puede mostrar el valor cacheado de la sesion.
+Si aun asi el maximo sigue en ~40-50: siguiente es quitar la familia
+DXVK_PS4_NATIVE_* de workers (perf4) y sesion sin logs caros.
+
+ADDENDA 3 — POR QUE EL TIER NO ENTRO EN PERF4 (09/12/2026)
+----------------------------------------------------------
+perf4 mejora mucho: sin workers NATIVE_* y winedebug=-all, sin stalls
+largos. PERO el INI del prefijo durante la partida seguia en
+DynamicShadows=True / DetailMode=2, mientras el store tenia False/1.
+Dos causas:
+1. alice_settings(save) solo forzaba claves en el STORE; el motor
+   reescribe el INI del prefijo con valores de menu al arrancar.
+2. alice_settings_copy_dir solo copia si src es mas nuevo o cambia el
+   tamano: el prefijo quedaba mas nuevo que el store y el restore no
+   llevaba el tier al prefijo.
+perf5 (PRX 4e90a7768d37291de21f0f8e): en cada guardado periodico se
+repina tambien el prefijo (alice_force_video + alice_force_ue3_tweaks
+en game_cfg) y AliceEngine.ini se copia incondicionalmente en ambas
+direcciones (alice_copy_forced). Resto = perf4.
+
+ADDENDA 4 — PERF5 VALIDA EL TIER; BUG DE BUFFERS EN MaxAnisotropy (09/12/2026)
+------------------------------------------------------------------------------
+Sesion perf5 (t=243 s en la lectura): store y prefijo IDENTICOS
+(sha e1833e8289e0), tier completo salvo MaxAnisotropy=16.
+Stalls solo de carga (30.8 s, 1 s, 1 s). Sin freezes.
+Causa MaxAnisotropy: alice_force_ue3_tweaks alterna buffers a/b por
+pasada y escribe el buffer a. Con 21 pasadas el resultado quedaba en
+b y se escribia a (el de la pasada 20): se perdia la ultima clave.
+perf6 (unica diferencia): pasada par final inocua para cerrar en a.
+El radv.log sigue sin volcar BUDGET en estas sesiones (archivo viejo
+dde15695da31); la medida de fps en vivo sigue siendo el contador
+GoldHEN del usuario + cpu_d del deep.log.
+
+ADDENDA 5 — TIER 2 (PERF7) + STARVATION GUARD (PERF8) (09/12/2026)
+-------------------------------------------------------------------
+perf7 (PRX eb53c73a4ae2bfa22b4c099d) = perf6 + tier2:
+DynamicDecals=False, StaticDecals=False, LightEnvironmentShadows=False,
+SkeletalMeshLODBias=2, ParticleLODBias=2. (OJO: el primer perf7 subido
+salio sin el tier por un patron de edicion erroneo; corregido y resubido,
+verificar siempre strings/config del PRX.)
+
+perf8 (PRX caa79f9b3b96b9c91cfbca583664e7ee1788e9ae58a526b69fdcef529c08d3a4)
+= perf7 + starvation guard adaptado de iHaiDeeZ/ps4-kit (MIT):
+fichero prospero/native/pw_guard.c, hilo a prio 256 cada 250 ms, sube a
+480 durante una pasada a hilos listos sin nucleo >=1000 ms. Adaptacion:
+sin watched/sampler del kit (nombres solo del kernel), subidas SOLO por
+rtprio_thread (syscall 466 cruda, sin locks de libkernel; si la
+calibracion no valida, no actua), log a deep.log via
+pw_diagnostics_deep_log ([guard] ...). Aviso: calibracion renombra y
+toca prioridades del propio hilo guard; en cola de arranque, antes de
+Wine (pw_blur_seventh_core). Compila y enlaza: imports
+scePthreadSetprio/Getprio/Rename/Self y sceKernelMapFlexibleMemory
+presentes en el PRX. PENDIENTE de prueba en consola: si el log dice
+"[guard] ... - the starvation guard is off", no actua y se retira.
+
+Orden de prueba: perf7 primero (tier2 solo), luego perf8 (guard).
+En /data/pkg: perf6, perf7, perf8 (perf5 borrado).
+
+ADDENDA 6 — PERF9: OPCION FPS 30/60 + CARGA (09/12/2026)
+----------------------------------------------------------
+Pantalla de idioma/opciones (pw_launcher_render.c):
+- Nueva fila bajo Show FPS: "FPS  OFF/30/60" (indice COUNT+2; DOWN
+  desde SHOW FPS llega ahi, UP vuelve al idioma; RIGHT tambien salta).
+  El valor se dibuja con font_text en (1400,412); la espada en
+  (980,412). Fondo lang.bin sin cambios (texto dinamico encima).
+- Persistencia: /data/prospero-win/alice-fps-limit.txt ("0/30/60"),
+  independiente de alice-fps.txt (ON/OFF del contador).
+- Aplicacion: si limite=30|60 se inyecta DYVK_FRAME_RATE=30|60 como
+  env del titulo (no pasa por el parser de perfil). OFF = sin env,
+  manda presentInterval=1. Es limite, no framegen.
+- Log: "Alice language chose=... fps=... fps_limit=N".
+PRX d1c11e5ba3ff2fb50db9f138dff3c364d0808afcdfb912a1b06b7a81eb5c6e94.
+
+Correccion de paridad definitiva en alice_force_ue3_tweaks: el total
+de pasadas es impar con el tier2 y el resultado quedaba en b[] (se
+perdia la ultima clave, MaxAnisotropy). Pasada par final inocua.
+
+Cargas (medido en latest-run2): arranque del title a primer frame
+~55 s (Wine arranca en t=4.75; el stall de carga de nivel es 30.8 s).
+El grueso es el motor cargando el escenario + compilando shaders en
+la primera pasada, no el launcher (language en t=4.2). PoolSize ya
+esta en 256 y Min/MaxTimeToGuaranteeMinMipCount 2/12 forzados.
+Siguiente palanca honesta: TEXTUREGROUP_* LODBias +1 (menos trabajo
+de streaming; texturas menos nitidas) o shader cache caliente entre
+sesiones (radv-cache ya persiste). No se toco a proposito en perf9
+para no mezclar mediciones con la opcion FPS.
+
+ADDENDA 7 — PERF10: FPS SOLO 30/60, ETIQUETA COLOCADA, LIMITE POR PRESENT (09/12/2026)
+--------------------------------------------------------------------------------------
+Problemas visibles en perf9 (reportados por el usuario):
+1. F suelta en el cuadro LANGUAGE: la etiqueta FPS se dibujaba en
+   (980,412). El fondo lang.bin: "Show FPS" esta en el panel derecho
+   (x~1122, y~360-390); 980 cae sobre el borde entre paneles.
+   Fix: etiqueta en (1120,428) y valor en (1400,428), espada en x=1000.
+   show fps sigue en (1400,360) (sin cambios, ya correcto).
+2. OFF no deseado: la opcion es solo 60/30. Sin archivo o valor
+   viejo -> 60 por defecto. El toggle alterna 30<->60.
+3. Con DXVK_FRAME_RATE=30 el contador del juego quedaba en 27:
+   el limitador por software de DXVK recorta por debajo del objetivo
+   (el motor + el present consumen margen). Fix: sin DXVK_FRAME_RATE;
+   el limite lo aplica alice_apply_fps_limit() escribiendo
+   d3d9.presentInterval en dxvk.conf al arrancar (60->1, 30->2).
+   Vsync a 30 = frames exactos a 33.3 ms, sin limitador.
+PRX c63a9989b20c492851f09711dbeb05b53781840b81906dc3365156eb62e1f1d8.
+En /data/pkg: perf8, perf9, perf10 (perf7 borrado).
+
+ADDENDA 8 — PERF11: "Fps" (EL ATLAS NO TIENE P/S) + NOTA DEL CONTADOR A 30 (09/12/2026)
+---------------------------------------------------------------------------------------
+pw_font_atlas.h solo contiene glifos para: espacio / 0-9 : E F N O a d e l p s.
+No hay 'P' ni 'S' mayusculas: font_text("FPS") dibujaba solo la F y
+avanzaba 14px por letra ausente ("ON"/"OFF"/"30"/"60" si existen).
+Fix perf11: etiqueta "Fps" (glifos F,p,s reales, 62px de ancho).
+PRX verificado en build (se recompila tras el cambio).
+
+Contador a 30 con tirones: el log perf10 confirma presentInterval=2
+efectivo (dxvk.conf, 2 dispositivos). A intervalo 2 el present espera
+al segundo vsync: la cadencia media es 30fps aunque los frames
+individuales oscilen (28/32ms...) -> el contador (media) marca 30
+fijos y aun asi se notan tirones de pacing. No es fallo del contador:
+es la varianza entre frames, que un contador de media no muestra.
+Si los tirones a 30 molestan mas que a 60, usar 60 (intervalo 1):
+doble cadencia, misma varianza percibida a la mitad.
+En /data/pkg: perf8, perf10, perf11.

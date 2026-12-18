@@ -1,0 +1,175 @@
+INDICE DE LA DOCUMENTACION DEL PORT DE ALICE: MADNESS RETURNS A PS4
+====================================================================
+
+Generado: 06/12/2026
+Proyecto: ~/alice
+Consola: PS4 con GoldHEN, FTP en <console-ip>:2121 (activa, anonymous, sin password)
+Title ID: ALIC00001
+Content ID: IV0000-ALIC00001_00-ALIC000010000000
+
+ARCHIVOS
+--------
+
+00_INDICE.txt
+    Este indice.
+
+01_RESUMEN_EJECUTIVO.txt
+    Estado actual, objetivo, que funciona, que esta abierto y decisiones clave.
+
+02_HISTORIAL_CRONOLOGICO.txt
+    Cronologia completa de todos los movimientos: JkFlow + framegen, intentos de
+    60 reales, WinePS4, descubrimiento de JkPro, integracion del DXVK nativo,
+    UI, controles, negro al encoger y antialiasing.
+
+03_ARQUITECTURA_Y_RUTAS.txt
+    Arquitectura del port, rutas en PC y consola, stack de Wine/DXVK, prefijo,
+    seed245, sce_module, win/, archivos del juego y donde vive cada cosa.
+
+04_BUILDS_Y_SCRIPTS.txt
+    Como se construye el titulo y el pkg, orden de comandos, scripts, GP4,
+    validacion, subida por FTP y control de pkgs en la consola.
+
+05_CONFIGURACIONES.txt
+    Configs UE3, MadnessPatch, dxvk.conf, gamecontrollerdb, run.txt/env.txt de
+    WinePS4, valores exactos y quien los escribe.
+
+06_RENDIMIENTO_Y_FRAMEGEN.txt
+    Analisis de fps: 30 reales, framegen, porque se saltaba, fast_clock,
+    Medicion con fps_tenths, descubrimiento de JkPro y 60 reales sin framegen.
+
+07_CONTROLES_Y_MADNESSPATCH.txt
+    Input: XInput, SDL, InvertShoulderTriggers, UsePS3ControllerIcons, L2/R2,
+    bindings UE3, porque L1 encogia y como se arreglo.
+
+08_LAUNCHER_Y_UI.txt
+    Selector de idioma, panel de carga, porcentaje, fuentes TTF, sword.bin,
+    cross.bin, By KiZeo, Show FPS, Launch y todos los cambios de renderer.
+
+09_LOGS_Y_DIAGNOSTICO.txt
+    Logs locales y de consola, como bajarlos, que lineas buscar y que significan.
+
+10_REPOSITORIOS_Y_RECURSOS.txt
+    Repositorios usados, librerias, documentacion externa y herramientas.
+
+11_SCRIPTS_COMPLETOS.txt
+    Copia literal de todos los scripts relevantes.
+
+12_CONFIGS_COMPLETOS.txt
+    Copia literal de las configuraciones principales.
+
+13_ESTADO_ACTUAL_Y_PENDIENTE.txt
+    Ultimo pkg subido, estado conocido de la consola, pruebas pendientes y
+    cosas que aun pueden fallar.
+
+14_COMANDOS_Y_RECETAS.txt
+    Comandos utiles, recetas de diagnostico y reparacion rapida.
+
+15_SNAPSHOT_FINAL_CONSOLA.txt
+    Ultimo estado conocido de la consola: pkgs, IP, configs y marcadores.
+
+16_ANTIALIASING_BLINDADO.txt
+    Parche binario del cliente D3D9, forceSwapchainMSAA=0, cambios del
+    launcher, hashes, builds locales y pasos de despliegue pendientes.
+
+17_ICONOS_CALLOUTS.txt
+    Diagnostico de los iconos Xbox en callouts y parche del flag de UE3.
+
+18_RENDIMIENTO_INVESTIGACION.txt
+    Analisis de fps, armado del modo nativo, repos y forks consultados.
+
+19_MADNESSPATCH_407.txt
+    Actualizacion a MadnessPatch 4.0.7 con parche de iconos rederivado,
+    INI fusionado, IP FTP nueva y estado del rendimiento.
+
+20_CARGA_Y_MICROCORTES.txt
+    Analisis de la carga y los microcortes de entrada en zona.
+
+21_OPCIONES_NATIVAS_PENDIENTES.txt
+    Segunda pasada a repos: NATIVE_ONLY aplicado, INFLIGHT/LATENCY y demas
+    opciones sin usar, y que no se puede aprovechar de speed.exe/Blur.exe.
+
+22_FPS_HUD.txt
+    Toggle SHOW FPS y contador de la UI.
+
+23_UE3_TWEAKS.txt
+    Ajustes UE3 y la fuerza de config del launcher en cada arranque.
+
+24_TOGGLES_Y_PERFILES.txt
+    Toggle de perfiles, creacion de ALICE1/2/3 por el usuario y saves.
+
+25_TUNER_Y_PLAN_60.txt
+    AmrTuner, PoolSize y plan de pruebas de rendimiento.
+
+26_FREEZE_Y_CONFIG.txt
+    Cronologia y correlacion del congelamiento en 1080p; pkg stockstream.
+
+27_MADNESSPATCH_PS3_FIJO.txt
+    MadnessPatch 4.0.7 con PS3 forzado en callouts Y menus, hashes y reversion.
+
+28_MADNESSPATCH_BUILD_EXE.txt
+    Causa raiz: el PE del exe tenia un timestamp no soportado y MadnessPatch
+    no aplicaba ningun fix; parche de 4 bytes y efectos esperados.
+
+29_HEARTBEAT.txt
+    Campos cpu_d/d3d9/d3d9_age/stall y lineas PW_GAME_STALL para registrar
+    el congelamiento en deep.log; paron de ~180 s que se recupera solo.
+
+30_MADNESSPATCH_HOOK.txt
+    dinput8_hook.dll, timestamp en el DLL, intentos de activar MadnessPatch
+    y cierre de esa via por incompatibilidad con Wine PS4.
+
+31_REINSTALACION_LIMPIA.txt
+    /data/Alice borrado y vuelto a subir desde la copia PC original; hashes
+    de los archivos base y estado del launcher.
+
+32_PERFIL_EARLY60.txt
+    Perfil del launcher revertido a la etapa de pruebas de 60: que se quito
+    y que se conservo, pkg early60 y plan de prueba.
+
+33_CONGELAMIENTO_SYNC_SHARED.txt
+    El paron sigue con early60; los hilos del juego quedan bloqueados (no
+    giran). Backend compartido de eventos/semaforos (0887/0888) como causa;
+    pkg sync0 con WINE_PS5_SYNC_SHARED=0. Datos del port MKKE.
+
+34_SYNC0_OK_Y_DXVK_CONF_MK.txt
+    sync0 aguanta 14 min sin el paron. dxvk.conf igualado al del MK byte a
+    byte (sin maxFrameRate, 4 hilos). Respaldo y reversion.
+
+35_PERF1_ROUND_ROBIN_Y_7NUCLEO.txt
+    Investigacion CPU con WinePS4/ps4-kit de iHaiDeeZ y OptiUE: el
+    round-robin (0882) estaba apagado (thread_scheduling=0), el dxvk.conf
+    del MK nunca se aplico porque el launcher lo reescribia, y el 7o nucleo
+    no se usaba. Pkg perf1 + arreglos por FTP. IP FTP nueva: .100.
+    Addendas: perf1 congela (RR), perf2 aguanta 1470 s sin freezes, tier
+    OptiUE forzado por launcher en perf3 (el INI solo no basta), perf7 tier2
+    y perf8 con starvation guard de ps4-kit adaptado (pw_guard.c). Perf9:
+    opcion FPS OFF/30/60 en opciones + paridad de buffers corregida.
+    Perf13 = configuracion ganadora (receta medida threads6/native-run).
+    Cierre: perf16 va perfecto (usuario, 10/12) = linaje final.
+
+NOTA SOBRE EL FTP
+----------------
+La IPFTP cambio durante el proceso. Historicamente <console-ip>, .100 y .108.
+La activa es <console-ip>:2121, siempre anonymous/sin password. Si falla,
+verificar IP con un barrido de red antes de asumir que la consola esta apagada.
+
+NOTA SOBRE LOS PKGS
+-------------------
+La consola debe mantenerse como maximo con tres pkgs. El flujo final fue
+subir uno nuevo con nombre distinto y borrar el anterior que ya no se usaba.
+
+36_PERF13_CONFIG_GANADORA.txt
+    Decision final con datos de 61 sesiones: receta JkPro validada a
+    57-59 fps (familia NATIVE dentro, FRAME_RATE=60, 6 hilos), sin guard,
+    sin repinar en caliente, SYNC_SHARED=0, tier UE3 al arrancar.
+
+37_MADNESSPATCH_REACTIVACION.txt
+    Investigacion exhaustiva: por que murieron los 5 intentos anteriores
+    (build no reconocido + proxy + mapeo shared sin alineacion 16K con
+    trampolines safetyhook), revision REA del DLL, plan por fases para
+    reactivarlo y palancas nuevas de CPU (MaxFPS real, pool clamp).
+
+38_DIAGNOSTICO_FREEZE.txt
+    Causa raiz del punto ciego del watchdog + diag1 (flag 1 + volcado
+    kernel-view [guard] en stall): 0 ready, 0 locks, 1 hilo a nucleo
+    completo (101183) y cadena dormida en sbwait/ucond.

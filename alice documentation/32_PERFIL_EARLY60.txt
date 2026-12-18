@@ -1,0 +1,44 @@
+PERFIL EARLY60 — VOLVER A LA ETAPA DE PRUEBAS DE 60 — 08/12/2026
+================================================================
+
+Objetivo: quitar del launcher todo lo que se anadio DESPUES de la ultima
+sesion sana de 1080p a 60 (nativeonly-run, 07/12 16:00), conservando el
+stack JkPro que daba los 60 reales y los logs que pide el usuario.
+
+QUITADO DEL PERFIL
+------------------
+    winedebug = err+all,+sync,+thread   -> err+all
+    env = DXVK_PS4_HANG_WATCH=1         (logger del 08/12)
+    env = DXVK_PS4_GT_WAIT=1            (logger del 08/12)
+    env = DXVK_PS4_JOB_TRACE=1          (logger del 08/12)
+    env = PW_CS_PC_SAMPLE=1             (logger del 08/12)
+    env = PW_CS_PC_DELAY_MS=1000        (logger del 08/12)
+    env = DXVK_PS4_NATIVE_INFLIGHT=2    (A/B del 07/12, doc 23 decia que estaba quitado pero el codigo lo tenia)
+    env = DXVK_PS4_NATIVE_SERVER_CPU=38 (anadido doc 18; doc 25 proponia quitarlo)
+    env = PW_SYNC_SPIN_US=200           -> 50 (valor por defecto y el que usa el port MKKE)
+
+CONSERVADO (receta JkPro de 60)
+-------------------------------
+    DXVK_FRAME_RATE=60
+    SDL_GAMECONTROLLERTYPE / SDL_LOGGING
+    DXVK_LOG_LEVEL=info, DXVK_LOG_PATH, DXVK_STATE_CACHE y su path
+    DXVK_PS4_FPS_LOG=1
+    PW_NATIVE_ALERT_UMTX=1, PW_SERVER_PRIO=699, DXVK_PS4_RACE_LOCK=0,
+    PW_PS4_FORCE_EXEC=0
+    DXVK_PS4_NATIVE=menu, NATIVE_ONLY=1 y toda la familia
+    ENC_WORKER, FX_WORKER, PRESENT_ASYNC, ENC_SPLIT=2, FX_DEDUPE,
+    FX_BATCH, PIN_STAMP, FX_LITE, FX_BRACKET_LITE
+    heartbeat: cpu_d/d3d9_age/stall y PW_GAME_STALL (pocas lineas, util)
+
+24 variables de debug, dentro del limite de 32.
+
+PRX sha256 8dc8ab6aeed0beb33f608ffe52864803b5945145c1def80e8723b4d0fe0514b8
+Pkg desplegado: IV0000-ALIC00001_00-ALIC000010000000-early60.pkg
+Quedan early60, heartbeat, syncdebug.
+
+QUE PROBAR
+----------
+Instalar early60.pkg sobre la base limpia (copia PC original ya subida,
+exe 45431c08, d3d9 JkPro 08cab072). Jugar 1080p 10-15 min y mirar si el
+paron de ~180 s aparece. Si no aparece, el culpable esta entre las variables
+quitadas, empezando por PW_SYNC_SPIN_US=200 y SERVER_CPU=38.

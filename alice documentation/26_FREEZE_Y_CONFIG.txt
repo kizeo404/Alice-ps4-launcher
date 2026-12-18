@@ -1,0 +1,331 @@
+CONGELAMIENTO, CONFIG REVERTIDA Y "FUGA" DE MEMORIA — 08/12/2026
+================================================================
+
+QUE SE ENCONTRO
+---------------
+1) La configuracion se revertia sola:
+   El launcher salvaba la config del juego en alice-settings cada 5 s
+   (alice_settings(prefix, 1)). UE3 reescribe AliceEngine.ini al salir y al
+   cargar mapas con 720p, AA y bForceNoMovies=FALSE. El guardado copiaba esos
+   valores malos al store, y el siguiente arranque los restauraba. Por eso
+   aparecian ResX=1280/ResY=720 en el SEGUNDO par (el que UE3 usa de verdad),
+   PoolSize=140 y bForceNoMovies=FALSE, y el log de DXVK mostraba
+   "Reset 1280x720".
+
+2) La "fuga de memoria" era una lectura equivocada:
+   El heap del title crecio de 36 MB a 466 MB en una sesion, pero sesiones
+   anteriores ya habian llegado a 683 MB y el valor se estabiliza
+   (heap == heap_peak). dmem_failures=0 y flexible_free estable. Es el uso
+   normal del proceso Wine/PE, no una fuga. Se corrige la afirmacion anterior.
+
+3) El congelamiento NO esta resuelto:
+   En las sesiones congeladas el title seguia presentando a 59 fps
+   (PW_PERF frames=59, stalls=0) mientras el juego dejaba de presentar
+   (frames_put=0, vk_shown congelado). No hubo crash, panic ni error de Wine
+   en los logs. Sin el watchdog de esperas no se puede saber en que espera el
+   juego. No se puede afirmar una causa ni un arreglo todavia.
+
+CAMBIOS APLICADOS
+-----------------
+Codigo (pkg freezediag, desplegado):
+- alice_settings(save): despues de copiar la config del juego al store, se
+  pasan alice_force_video(store) y alice_force_ue3_tweaks(store). El store ya
+  no puede guardar 720p/AA on/movies off.
+- PW_WINE64_WAIT_WATCHDOG = 1: activa el snapshot de hilos de Wine cada 2 s
+  (patch 0680) para capturar el proximo congelamiento.
+- PRX sha256 6b34faed56b9e94a39cd9751afd48584381ef42b7e9c7461fb7d3550221acd64
+- Pkg IV0000-ALIC00001_00-ALIC000010000000-freezediag.pkg (validado).
+- Se borro toggles.pkg. Quedan clean, freezediag, profiles.
+
+Configuracion de la consola:
+- AliceEngine.ini (alice-settings y prefijo): ResX=1920 y ResY=1080 en los DOS
+  pares, PoolSize=1120, bForceNoMovies=TRUE, CRLF 982/982. Verificado.
+- dxvk.conf: 1080p a 30 para la prueba: maxFrameRate=30, presentInterval=2
+  (el resto igual, incluido forceSwapchainMSAA=0 y numCompilerThreads=6).
+  Original de 60 guardado en logs/console/dxvk.conf.before-30.
+
+SEGUNDO ANALISIS TRAS OTRO CONGELAMIENTO (08/12/2026)
+----------------------------------------------------
+Logs: logs/console/freeze-watchdog/. El title seguia a 59 fps (stalls=0)
+mientras el juego no presentaba (frames_put=0, vk_shown=34 fijo). cpu_ms subia
+~2,2 nucleos: el proceso no estaba dormido, seguia trabajando. No hubo crash,
+panic ni error de Wine. El watchdog no escribio ninguna linea: el stall no
+esta en una espera del wineserver, sino dentro del cliente/servidor nativo o
+del JIT.
+
+Documentacion completa revisada: no habia ningun caso previo de este
+congelamiento. Internet (PCGamingWiki, Steam, Nexus, DXVK): PCGamingWiki avisa
+que Alice por encima de 29 fps puede dar problemas de timing, hitboxes,
+cinematicas que no disparan y cargas infinitas al recargar; MadnessPatch los
+mitiga, no los elimina. Los issues de DXVK sobre frame pacing son de PC.
+
+Una causa plausible y autoinfligida, encontrada al revisar la config:
+    UE3 [TextureStreaming] PoolSize=1120  (recomendado por el Tuner)
+    dxvk.conf d3d9.maxAvailableMemory=512 + memoryTrackTest=True
+DXVK cuenta los recursos D3DPOOL_MANAGED y rechaza crear mas alla del maximo
+que reporta (512 MB). Un pool de 1120 MB contra un techo de 512 provoca
+evicciones y recreaciones constantes, que se sienten como cortes y tirones.
+Tambien habia cuatro limitadores apilados a la vez: DXVK_FRAME_RATE=60 (env),
+maxFrameRate=30 (conf), presentInterval=2 y MaxFPS=60 (MadnessPatch); la guia
+de rendimiento avisa de que varios limitadores compitiendo causan judder.
+
+CAMBIOS DE ESTA RONDA (sin pkg, reversibles)
+- dxvk.conf: maxAvailableMemory 512 -> 1536 (alineado con PoolSize=1120 y con
+  la memoria real: RAM 6 GB, VRAM 2.5 GB). Se mantiene memoryTrackTest=True.
+- MadnessPatch.ini: MaxFPS 60 -> 30 para acompanar el preset de 30.
+- AliceEngine.ini: 1920x1080 en los DOS pares, PoolSize=1120,
+  bForceNoMovies=TRUE (verificado, CRLF 982/982).
+
+TERCERA RONDA: LOGGERS EXTRA (08/12/2026)
+-----------------------------------------
+Tras el tercer congelamiento se instrumento el punto ciego. Opciones
+encontradas en el cliente/servidor/runtime:
+- DXVK_PS4_HANG_WATCH: el cliente lanza un hilo vigia que vuelca el estado a
+  Z:/data/blurdev/hang260.txt (= /data/blurdev/hang260.txt en la consola).
+  Es booleano: se activa con valor "1". YA ACTIVADO en el perfil.
+- DXVK_PS4_JOB_TRACE, DXVK_PS4_GT_WAIT: trazas del intercambio de trabajos del
+  compilador y de esperas del hilo grafico. No activadas (volumen alto).
+- PW_CS_PC / PW_CS_PC_DELAY_MS (ntdll): muestreador de la seccion critica de
+  DXVK ("dxvk-cs"); puede reportar pc/sp del hilo que la retiene. No activado
+  (usa senales; riesgo de conflicto con Wine).
+- WINE_PS5_WAIT_WATCHDOG (ya activo via PW_WINE64_WAIT_WATCHDOG=1): no
+  escribio nada en el ultimo congelamiento, asi que el bloqueo NO esta en una
+  espera del wineserver.
+
+/data/blurdev ya existe y esta vacia: el volcado del hang watch caera ahi.
+Pkg desplegado: IV0000-ALIC00001_00-ALIC000010000000-hangwatch.pkg
+(PRX sha256 69c7a4bbbdb8976616d12b91743520cd70687a70b001e4fd76d2f2b5240f7bd4).
+Quedan clean, freezediag, hangwatch.
+
+CUARTA RONDA: HANG WATCH SIN VOLCADO (08/12/2026)
+-------------------------------------------------
+Se instalo hangwatch.pkg y el juego volvio a congelarse. DXVK_PS4_HANG_WATCH
+estaba en debug_env, pero /data/blurdev/hang260.txt no se creo. Analisis del
+binario: blurHangThread260 intenta tomar la seccion critica global del cliente
+5 veces y, si sigue tomada, vuelca tres fotos separadas 1 s. Como no hubo
+volcado, la seccion critica de DXVK NO estaba bloqueada (coherente con
+vk_busy=0). El bloqueo esta fuera de DXVK: en el JIT o en una espera interna
+del juego.
+
+Dato nuevo del log: mmap sigue subiendo (79.772 -> 124.984) mientras
+vk_shown=33 esta congelado. El traductor sigue generando codigo nuevo; el
+juego no presenta. No es memoria (dmem_failures=0, flexible_free=202 MB).
+
+A/B en curso: se restauro el d3d9.dll ORIGINAL de JkPro (sha 08cab072...) en
+la consola. El parcheado anti-MSAA (42883be3...) queda guardado en
+logs/console/d3d9.dll.msaa-patched. Es el cambio de mas bajo nivel que se hizo
+antes de que empezaran los congelamientos, asi que es el primer sospechoso a
+descartar. El AA sigue desactivado por ini (MaxMultisamples=1), asi que el
+objetivo anti-negro no depende del parche binario. Riesgo conocido: puede
+volver la pantalla negra al encoger.
+Si el congelamiento desaparece con el DLL original, el parche anti-MSAA es la
+causa y se retira del plan (el AA se controla por configuracion). Si sigue,
+el siguiente paso es JOB_TRACE + GT_WAIT y la cache JIT.
+
+TRAZAS PRECISAS DESDE LOS REPOS JK (08/12/2026)
+-----------------------------------------------
+El usuario recuerda que JkPro es el de los 60 fps. Su receta
+(launcher/jkflow/jkpro_prepare.inc) es maxFrameRate=60, presentInterval=1 y
+maxAvailableMemory=512; el preset de 30 con presentInterval=2 NO es JkPro y
+coincidio con los peores congelamientos. jkdiag.dll (engine/jkdiag) es un
+capturador de excepciones; aqui no sirve porque no hay crash.
+
+Opciones de traza encontradas en el CLIENTE JkPro (08cab072):
+- DXVK_PS4_HANG_WATCH=1: ya activo. Vigila la seccion critica global del
+  cliente 5 veces y vuelca a /data/blurdev/hang260.txt. No disparo: la CS no
+  estaba tomada.
+- DXVK_PS4_GT_WAIT=1: se activa con valor "1" (verificado en el codigo en
+  0x62454ef5, compara con "1"). Escribe "BLUR_GTWAIT260 span_us=..." con el
+  tiempo que el hilo grafico pasa esperando. Es la traza que falta.
+- DXVK_PS4_JOB_TRACE=1: se activa con "1" (0x62513bd6). Escribe
+  "BLUR_JOBTRACE260 config workers=", "frame=" y "worker=", con el intercambio
+  de trabajos del compilador. Sirve para ver si el hilo grafico espera a un
+  trabajo que no vuelve.
+- PW_CS_PC_SAMPLE=1 (ntdll): muestrea PC/SP del hilo "dxvk-cs". No activado:
+  usa SIGWINCH y tiene salvaguardas que pueden desactivarlo (signal-owned,
+  target-signal-blocked, unverified-native-frame).
+
+Codigo: se anadieron las dos variables al perfil. PW_GAME_DEBUG_ENV_MAX paso
+de 28 a 32 porque con las dos nuevas hay 29 variables.
+PRX sha256 4cdac3d0510ee486e5e6e3e41421f84ab2d5620d4ba6eae9250977331f5e1f4b
+Pkg desplegado: IV0000-ALIC00001_00-ALIC000010000000-gttrace.pkg
+Quedan freezediag, gttrace, hangwatch.
+
+LECTURA REAL (08/12/2026)
+-------------------------
+Se congelo de nuevo con GT_WAIT y JOB_TRACE activos. Las dos variables
+llegaron al proceso (estan en debug_env) pero NO escribieron ninguna linea
+ni se creo hang260.txt. Como esas trazas solo registran esperas que superan
+su umbral, el resultado es: el juego no esta esperando en el hilo grafico ni
+en el compilador, y la seccion critica de DXVK no esta tomada. El bloqueo
+ocurre ANTES de DXVK: en el juego mismo o en el traductor x86.
+
+Dato que apoya esto: d3d9.log se corta en "BLUR_DXN_MENU Reset 1920x1080"
+sin llegar a las lineas de "state cache entries" ni "compiler threads" que
+aparecen en sesiones sanas. El juego dejo de hacer llamadas D3D9.
+
+SIGUIENTE LOGGER: PW_CS_PC_SAMPLE=1 con PW_CS_PC_DELAY_MS=1000.
+Del patch 0003-ntdll-cs-sampler.patch de JkFlow: muestrea el PC y el SP del
+hilo self-named "dxvk-cs" cada 10 ms durante 1000 intentos, y escribe
+    PW_CS_PC_MODE v=1 enabled=1 target=self-named-dxvk-cs limit=1000 period_ms=10
+    PW_CS_PC v=1 tid=.... n=... request=... pc=... sp=... cs=...
+    PW_CS_PC_END ...
+Puede rechazarse solo (reason=signal-owned, target-signal-blocked,
+unverified-native-frame, worker-create-failed); la primera linea del log dira
+si funciono.
+PRX sha256 2ec570f32e7541854a8c25cbaafb59e1199baeb3b021afaa409a0b01610215c1
+Pkg desplegado: IV0000-ALIC00001_00-ALIC000010000000-cspc.pkg
+Quedan cspc, gttrace, hangwatch.
+
+IMPORTANTE: el preset de 30 (maxFrameRate=30, presentInterval=2, MaxFPS=30)
+NO es la configuracion de JkPro, que usa 60 y presentInterval=1. Es una
+variable sospechosa que todavia no se ha probado por separado.
+
+PRUEBA DEL USUARIO: 720p NO se congela; 1080p SI. El congelamiento empezo
+cuando se metio el preset de 30 y nunca habia pasado antes.
+
+A/B APLICADO (08/12/2026): vuelta a la receta JkPro exacta,设置 sin tocar el AA
+ni la resolucion:
+    dxvk.conf maxFrameRate=60, presentInterval=1, maxAvailableMemory=512
+    MadnessPatch.ini MaxFPS=60
+    forceSwapchainMSAA=0 y numCompilerThreads=6 se conservan.
+Respaldo de la config de 30 en ~/Escritorio/alice perfiles finales/
+    dxvk.conf.30fps y MadnessPatch.ini.30fps.
+Sin pkg nuevo: solo dos ini en /data/Alice/Game/Alice2/Binaries/Win32.
+
+LECTURA DEL ULTIMO LOG (freeze-cspc)
+- PW_CS_PC_MODE enabled=1: el muestreador funciono, pero solo tomo muestras
+  al inicio (limite 1000, period 10 ms) y no alcanzo el freeze minutos
+  despues. Para capturarlo habria que subir el limite o arrancar el muestreo
+  tarde, cada cambio con su riesgo.
+- PoolSize habia vuelto a 512 (perdio el 1120): el juego reescribe el ini;
+  no se ha vuelto a tocar en este A/B para no mezclar variables.
+- Durante el freeze: frames_put=0, vk_shown=34 fijo, title a 59 fps sin
+  stalls, cpu_ms subiendo, d3d9.log cortado en el reset a 1080p.
+
+QUE PROBAR: arrancar con esta config JkPro y jugar en 1080p en la misma
+zona. Si NO se congela, el culpable era el preset de 30 (o el apilamiento de
+limitadores) y se descarta MadnessPatch. Si SI se congela, volver a los
+respaldos de 30 no aporta y se pasa al muestreo PC continuo.
+
+IMPORTANTE: el preset actual en consola sigue siendo 30 (dxvk.conf y MadnessPatch
+MaxFPS=30). Para volver al estado JkPro conocido: maxFrameRate=60,
+presentInterval=1, MaxFPS=60. No se cambio en esta ronda para no mezclar el
+cambio de trazas con el cambio de ritmo.
+
+QUE HACER CUANDO SE CONGELE
+--------------------------
+Esperar ~10 s tras el congelamiento y salir del juego. Luego se bajan logs.
+Si vuelve a congelarse con estos ajustes, el siguiente A/B sera volver a
+PoolSize=140 (o maxAvailableMemory=512) para saber cual de los dos lados
+provoca el stall, y restaurar MadnessPatch 4.0.5 parcheada (respaldo en
+logs/console/madnesspatch-407/dinput8.dll.before-407) para descartarla.
+
+CORRELACION REAL: LA FUERZA UE3, NO EL PRESET DE 30 (08/12/2026)
+=================================================================
+Reconstruccion con fechas de los logs:
+- 07/12 15:07: se instala MadnessPatch 4.0.7 (DisableBackgroundLevelStreaming=1
+  es default del patch). Ese mismo dia, nativeonly-run termina a las 16:00,
+  dura 663 s, corre a 1080p (Reset 1920x1080) y NO se congela.
+- 07/12 16:51: doc 23. Se anade al launcher alice_force_ue3_tweaks(), que
+  reescribe AliceEngine.ini y AliceGame.ini EN CADA ARRANQUE:
+      PoolSize=512
+      MinTimeToGuaranteeMinMipCount=0
+      MaxTimeToGuaranteeMinMipCount=0
+      bUseBackgroundLevelStreaming=False
+      MaxPhysicsSubsteps=5, MaxActiveDecals=50,
+      ApexDestructionMaxChunkIslandCount=50, DebrisLifetime=30.0
+- 07/12 19:27-19:49: solo pantalla de perfiles, en 720p (Reset 1280x720).
+  Sin gameplay 1080p.
+- 07/12 20:00-20:14: primer freeze (freeze-session; su ultimo Reset es
+  1280x720, probablemente en el menu/perfiles nuevo).
+- 07/12 20:40: se aplica el preset de 30. Es DESPUES del primer freeze, asi
+  que no puede ser el origen. Se revirtio a 60/presentInterval=1 y el
+  congelamiento 1080p continuo igual.
+- Sesiones posteriores: 1080p se congela; las pruebas en 720p no.
+
+POR QUE LOS A/B DE PoolSize NO VALIAN
+-------------------------------------
+alice_settings(prefix, 0) se llama en cada arranque (wine64_main.c:2222) y
+dentro llama a alice_force_ue3_tweaks(). Ademas alice_settings(prefix, 1)
+corre cada 5 s y vuelve a forzar los valores en el store. Cualquier
+PoolSize=1120 escrito a mano se sobrescribia con 512 en el siguiente
+arranque. La nota de doc 25 ("el launcher solo fuerza video/msaa/movies, no
+PoolSize") es falsa para el codigo actual: por eso el 512 volvia siempre.
+No era UE3 reescribiendo; era nuestro propio codigo.
+
+CORRECCION DE LECTURA DE LOGS
+-----------------------------
+vk_shown=34 y frames_put=0 NO son la firma del freeze: aparecen igual en
+sesiones sanas de 25 minutos (perf-threads6). No son contadores de frames
+del juego; los baja el title al arrancar y ya no cambian. La senal real es
+la CPU: en gameplay sano el proceso va a 2,5-3,5 nucleos; al congelarse cae
+a 1,5-2,0 y se queda plano. Esa caida de ~1 nucleo es el hilo del juego
+BLOQUEADO, no girando. El title sigue presentando a 59 fps con el resto.
+Coincide con una espera del sistema de streaming (PoolSize/mips), que no
+pasa por DXVK, ni por wineserver, ni por la seccion critica: por eso GT_WAIT,
+JOB_TRACE, HANG_WATCH y el wait watchdog no escriben nada.
+
+PRUEBA APLICADA (pkg stockstream)
+---------------------------------
+alice_force_ue3_tweaks ahora escribe los valores stock que tenia la sesion
+sana de las 16:00:
+    bUseBackgroundLevelStreaming=True
+    PoolSize=140
+    MinTimeToGuaranteeMinMipCount=2
+    MaxTimeToGuaranteeMinMipCount=12
+Se mantienen los tweaks de fisica/decals (5/50/50/30) porque no dependen de
+la resolucion; si el freeze desaparece, se pueden reintroducir despues.
+dxvk.conf sigue con la receta JkPro: maxFrameRate=60, presentInterval=1,
+maxAvailableMemory=512, forceSwapchainMSAA=0, numCompilerThreads=6.
+MadnessPatch.ini sigue con MaxFPS=60 e iconos PS3; no se toco.
+PRX sha256 89c808c51820162db8fca3b6c5f6dcf51dbd3494359ce5ab4315172d27a895f3
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-stockstream.pkg
+Quedan cspc, gttrace, stockstream.
+
+QUE PROBAR
+----------
+Instalar stockstream.pkg y jugar en 1080p en la misma zona, minimo 15 min
+para pasar el primer checkpoint. Si no se congela, la causa era la fuerza
+UE3 (streaming) y se recupera el estado sano del 16:00. Si se congela igual,
+la fuerza UE3 queda descartada y el siguiente foco es el guardado/checkpoint
+(AtomicSaves) o el bug conocido de UE3 por encima de 29 fps.
+
+SESION stockstream (08/12/2026) — NUEVA FIRMA Y AUTOGUARDADO
+============================================================
+El pkg stockstream SÍ entro: AliceEngine.ini tiene PoolSize=140 y
+ResX/ResY=1920/1080 en los dos pares. Queda DESCARTADA la fuerza UE3
+(PoolSize=512, mips 0) como causa del congelamiento.
+
+El freeze sigue, pero la firma cambio:
+- CPU NO cae: 3,2 nucleos hasta el final (en las sesiones anteriores bajaba
+  a 1,5-1,8 al congelarse).
+- vk_busy=1 en 277 muestras desde t=69 s (antes siempre vk_busy=0).
+- Aparecen 3 x PW_SYNC258 pw258_spin_finished (spins=65536/131072/196608,
+  expired=18741/24790/33925); antes 0.
+- d3d9.log sigue cortandose en "BLUR_DXN_MENU Reset 1920x1080".
+
+CORRELACION NUEVA: AUTOGUARDADO / CAMBIO DE NIVEL
+------------------------------------------------
+El titulo arranco a las 02:48:08 UTC. La sesion duro 352 s (hasta 02:54:01).
+Alice2 escribio el checkpoint atomico a las 02:52:47 (.bak) y 02:53:31 (.sav),
+t≈279-283 s, y el congelamiento vino justo despues. El "Reset 1920x1080" del
+d3d9.log es el reseteo de dispositivo del cambio de nivel. Hipotesis: el
+bloqueo esta en el guardado atomico o en la carga que le sigue, no en el
+streaming de texturas ni en DXVK.
+
+A/B APLICADO (solo config, sin pkg, reversible)
+-----------------------------------------------
+MadnessPatch.ini: AtomicSaves 1 -> 0.
+Backup: logs/console/atomic-saves-off/MadnessPatch.ini.before-atomic-off
+Remoto verificado: 10155 bytes, sha f3d599d8fbac5ce3.
+Con AtomicSaves=0 el juego escribe directo, sin .bak ni rename atomico.
+Si el freeze desaparece, la causa es el guardado atomico sobre el FS de Wine.
+Si sigue, siguiente A/B: DisableBackgroundLevelStreaming=0; despues
+ImprovedTextureStreaming=1. Siempre de uno en uno.
+
+QUE PROBAR
+----------
+Entrar en ALICE1 o ALICE2 y jugar 10 min en 1080p, pasando el primer
+checkpoint. Si se congela, salir y bajar logs a
+logs/console/freeze-atomic-off/.

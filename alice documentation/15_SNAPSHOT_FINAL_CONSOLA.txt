@@ -1,0 +1,108 @@
+SNAPSHOT FINAL CONOCIDO DE LA CONSOLA
+=====================================
+
+Fecha: 06/12/2026. Ultima lectura confirmada por logs/historial antes de esta
+documentacion. Si la consola cambio despues, este archivo puede quedar viejo.
+
+IP FTP:
+    <console-ip>:2121 (activa desde 07/12/2026, anonymous, sin password)
+    <console-ip>:2121 / .100 / .102 (historicas, sin respuesta)
+
+MadnessPatch desplegado: 4.0.7 parcheado
+    dinput8.dll 1699328 bytes sha b84dfb3c9ed4ab98...
+    MadnessPatch.ini 10157 bytes sha d25564efe87ce7ab...
+    Copias previas en logs/console/madnesspatch-407/
+
+Pkgs en /data/pkg (estado tras el despliegue nomsaa, 06/12/2026):
+    IV0000-ALIC00001_00-ALIC000010000000-aaoff.pkg
+    IV0000-ALIC00001_00-ALIC000010000000-final60.pkg
+    IV0000-ALIC00001_00-ALIC000010000000-nomsaa.pkg
+    (jkflow-cache2.pkg fue borrado por ser el mas antiguo)
+
+Cliente D3D9 en /data/Alice/Game/Alice2/Binaries/Win32:
+    d3d9.dll parcheado anti-MSAA, sha256 42883be33f5f32b0…
+    dxvk.conf con d3d9.forceSwapchainMSAA = 0, sin deferSurfaceCreation
+    Copia del DLL original en logs/console/pre-nomsaa/d3d9.dll.console-backup
+
+Archivos del juego en /data/Alice/Game/Alice2/Binaries/Win32:
+    AliceMadnessReturns.exe      17190912 bytes (exe limpio AESylum)
+    d3d9.dll                     6839061 bytes (cliente nativo JkPro 08cab072)
+    dinput8.dll                  1691136 bytes (MadnessPatch)
+    dxvk.conf                    164 bytes aprox
+    dxn_arm.txt                  "oneshot"
+    gamecontrollerdb.txt         586 bytes aprox, type:ps4
+    MadnessPatch.ini             9860 bytes
+    binkw32.dll                  181016 bytes
+
+Ruta del juego:
+    /data/Alice/Game/Alice2/Binaries/Win32/AliceMadnessReturns.exe
+
+Prefijo:
+    /data/prospero-win/prefixes/blur-native248
+
+Config del juego en prefijo:
+    .../drive_c/users/Alice/Documents/My Games/Alice Madness Returns/AliceGame/Config
+
+Marcadores:
+    /data/prospero-win/alice-nomovies    presente
+    /data/prospero-win/alice-autoname    presente
+    /data/prospero-win/alice-no-spinner  presente
+
+Idioma guardado:
+    /data/prospero-win/alice-language.txt -> ESN en las pruebas
+
+FPS toggle:
+    /data/prospero-win/alice-fps.txt -> on/off segun ultimo menu
+
+Valores que el launcher fuerza al arranque en AliceEngine.ini:
+    ResX=1920
+    ResY=1080
+    bForceNoMovies=TRUE
+    MaxMultisamples=1
+
+Valores de MadnessPatch.ini:
+    UseSDLControllerInput=1
+    InvertShoulderTriggers=1
+    EnableControllerIcons=1
+    UsePS3ControllerIcons=2
+    ShowProfileCreation=0
+    MaxFPS=60
+    AchievementSupport=0
+    UpgradeToXAudio29=0
+
+Valores de dxvk.conf:
+    d3d9.maxFrameLatency = 1
+    d3d9.maxFrameRate = 60
+    d3d9.presentInterval = 1
+    d3d9.maxAvailableMemory = 512
+    d3d9.memoryTrackTest = True
+    d3d9.evictManagedOnUnlock = True
+    d3d9.deferSurfaceCreation NO debe aparecer
+
+Perfil del title:
+    graphics = dxvk
+    cpu = native
+    fast_clock = true
+    show_fps = true
+    dll_overrides = d3d9=n,dinput8=n
+    sin DXVK_PS4_FRAMEGEN
+    con DXVK_PS4_NATIVE=menu y familia NATIVE_*
+    con SDL_GAMECONTROLLERTYPE=0x045e/0x028e=PS4
+    con SDL_LOGGING=input=debug
+
+Renderer/framegen:
+    Cliente DXVK nativo JkPro.
+    Servidor dxvknative.prx enc17.
+    0 lineas BLUR_FG260 en el log final.
+    fps_tenths 598-599.
+
+Estado del encogimiento:
+    L2 confirmado en una sesion.
+    Negro con 1080p+AA reportado.
+    aaoff.pkg subido para forzar AA off; falta confirmacion final.
+
+Si la IP no responde:
+    1. Verificar consola encendida.
+    2. GoldHEN -> FTP activo.
+    3. Buscar FTP en la red con socket en puerto 2121.
+    4. Reintentar con la IP encontrada.

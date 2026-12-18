@@ -1,0 +1,273 @@
+======================================================================
+40. CONSULTA A IA EXTERNA — AMERICAN McGEE'S ALICE EN PS4:
+CE-34878-0 AL LANZARLO (RESUELTO) Y COLORES INVERTIDOS (ABIERTO)
+======================================================================
+Proyecto : "Alice: Madness Returns" (PC, UE3 2011) en PS4 (GoldHEN) con
+           launcher propio "prospero-win" + Wine 4.9.0 modificado
+           (wine-wow64, un solo proceso guest en el proceso del titulo).
+Fecha    : 17-12-2026
+Consola  : <console-ip>:2121 (FTP anonimo; la IP rota entre .100-.107)
+Estado   : El juego de 2000 YA ARRANCA y se juega (menu/in-game, 59 fps,
+           audio OK). Queda UN defecto: colores con rojo<->azul invertidos
+           en TODA la ventana del juego. Alice: Madness Returns se ve
+           bien y NO debe tocarse (restriccion del usuario).
+
+ARCHIVOS DE REFERENCIA (hashes; los binarios pesan y no se adjuntan):
+  - Titulo (launcher) debug7: sce_module/relocated_wine_app.prx
+    1463360 B sha256 21e52059bfaf4c159e46655289e43556884541021413775b595f37d312392339
+  - PKG debug7: 570359808 B sha256 1a7272651d56e9f04f4d0d65f3600b4890f6282634879fbcf95ca6bd42160304
+  - Driver de audio "bueno" (sin cambios): wineps5.prx
+    77ed4f8c547adc42b8940c0bf77d6791736214ea3ba4d65e4e79c36db0e698dd (165792 B)
+  - Provider Zink usado (PE32, del extracto de OrbisDesk):
+    win/mesa-zink/i386-windows/{opengl32.dll 48b5ce7af27930824fbc404ca375d4f852569a2bf6ed821e99009af3e7c18ee5,
+    libgallium_wgl.dll e35872be977eb462871fc3e3b106e1ec9aa6324c374adc0b214e6a9976f6a049 (20482048 B),
+    vulkan-1.dll f73726f7b530dfa102b111d473a0e393cdca51604320ff63a543e}
+
+======================================================================
+0. PETICION A LA IA CONSULTORA
+======================================================================
+Revision tecnica independiente del defecto de color (seccion 6 tiene las
+preguntas concretas). El otro defecto (CE al lanzar el juego) ya esta
+resuelto y se documenta porque el arreglo de color depende de el.
+
+======================================================================
+1. RESUMEN EJECUTIVO
+======================================================================
+Cadena al pulsar "American McGee" en el menu de Alice: Madness Returns:
+  UE3 (guest) -> execLaunchAlice1 -> CreateProcessW(
+      "Z:\data\Alice\Game\Alice1\bin\alice.exe" -ESN -RunningFromAlice2)
+    -> Wine: NtCreateUserProcess RECHAZADO a proposito en PS5
+       ("process creation is not supported on PS5", un solo proceso)
+    -> Alice2 sale igualmente; el titulo detecta el intento, deja un
+       marcador, se autorrelanza (sceSystemServiceLoadExec) y en el
+       siguiente arranque ejecuta alice.exe como guest principal.
+  alice.exe (American McGee's Alice, 2000, motor idTech3/OpenGL):
+    -> carga opengl32.dll nativa del provider Zink (Mesa gallium-wgl)
+    -> Zink crea una superficie Vulkan (win32u/PWZINK) y presenta
+       DIRECTO por Mesa RADV WSI al VideoOut de PS4, sin pasar por el
+       presentador del titulo.
+  SINTOMA: todo se ve azulado/invertido (vestido azul del personaje se
+  ve marron/naranja, poster sepia se ve azul claro, piel azulada).
+  Sospecha principal (seccion 5): el WSI de Mesa registra TODOS los
+  scanouts guest con ORBIS_VIDEO_OUT_PIXEL_FORMAT_A8B8G8R8_SRGB
+  (byte0=rojo, hardcode en el parche local 0038), pero la imagen de
+  Zink para este formato WGL es B8G8R8A8 (byte0=azul). DXVK no sufre
+  el problema porque negocia R8G8B8A8 (byte0=rojo), que si casa.
+
+======================================================================
+2. EL CE-34878-0 Y SU ARREGLO (ya resuelto; contexto necesario)
+======================================================================
+Evidencia (log de sesion con WINEDEBUG +process, build reh49debug2):
+  WINE 0024:trace:process:CreateProcessInternalW app (null) cmdline
+    L"\"Z:\\data\\Alice\\Game\\Alice1\\bin\\alice.exe\" -ESN -RunningFromAlice2"
+  WINE 0024:trace:process:find_exe_file looking for L"Z:\\...\\alice.exe" ...
+  WINE 0024:trace:process:NtCreateUserProcess process creation is not
+    supported on PS5
+Origen del stub (parche local wine490-work/patches-final/
+0550-ntdll-ps5-no-process-creation.patch, dlls/ntdll/unix/process.c):
+  #ifdef __PROSPERO__
+      TRACE("process creation is not supported on PS5\n");
+      return STATUS_NOT_SUPPORTED;
+  #endif
+  (en NtCreateUserProcess y en __wine_unix_spawnvp). Un titulo PS5 es
+  un solo proceso: no puede fork/exec. El exe i386 corre dentro del
+  proceso del titulo via WoW64 (por eso el entorno lleva WINEARCH=wow64).
+UE3 sale igualmente tras el fallo, el titulo ve guest-exit, se iba al
+home del sistema matando su propio AppId y la shell mostraba
+CE-34878-0. "American McGee's Alice" es un EXE PROPIO:
+Game\Alice1\bin\alice.exe (1668472 B, strings "American McGee's
+Alice", imports WINMM/WSOCK32/XINPUT1_3; cgame.dll/fgame.dll en la
+misma carpeta, presentes en consola).
+
+Arreglo aplicado en el titulo (builds reh49debug3..5), sin recompilar
+Wine:
+  1. wine_output_sink() (wine64_main.c): si una linea del stderr guest
+     trae "CreateProcessInternalW" y "Alice1", escribe el marcador
+     /data/prospero-win/alice1-next.txt. Log:
+       PW_WINE64 alice1 handoff marker written
+  2. direct_init(): si el marcador existe al arrancar, lo borra (un
+     solo uso) y sustituye en el perfil fijo compilado:
+       executable -> Z:\data\Alice\Game\Alice1\bin\alice.exe
+       working_directory -> Z:\data\Alice\Game\Alice1\bin
+       graphics -> ZINK (provider en el PKG, ver abajo)
+       arguments -> "-<idioma> -RunningFromAlice2" (ESN en consola)
+     Log: PW_WINE64 alice1 handoff: launching American McGee's Alice
+  3. guest-exit con marcador pendiente: restart_title(&direct_app,
+     cycle+1, "guest-exit-alice1") -> sceSystemServiceLoadExec del
+     propio eboot (sin pasar por el home; verificado en log:
+     "restart to=alice-direct cycle=1 reason=guest-exit-alice1").
+Flujo final para el usuario: una sola sesion (Returns -> American ->
+Play -> cierre -> autorrelanzamiento -> juego del 2000 en pantalla).
+
+Primer escollo del handoff (debug3): con graphics=ZINK el titulo
+exigia el provider en /win/mesa-zink/i386-windows (opengl32.dll +
+libgallium_wgl.dll PE32) y el PKG no lo traia:
+  PW_WINE64 zink provider=not-found copied=0 architecture=pe32
+  PW_WINE64 game setup failed reason=zink-provider-missing
+Se incorporo el provider de OrbisDesk (extracto local) al stage en
+win/mesa-zink/i386-windows/. En debug5 ya arranco:
+  PW_WINE64 zink provider=ok copied=3 architecture=pe32
+  PW_WINE64 alice1 handoff ... (en la pasada siguiente)
+
+Sin Zink (debug4, opengl32 builtin llvmpipe) el juego ni cargaba GL:
+consola del propio juego:
+  ...WARNING: could not set the given mode (0)
+  ...shutting down QGL / unloading OpenGL DLL
+  ...assuming '3dfxgl' is a standalone driver
+  ...WARNING: missing Glide installation, assuming no 3Dfx available
+  GLW_StartOpenGL() - could not load OpenGL subsystem
+(Aparte, en todos los arranques: err:wgl:internal_context_create
+Failed to create internal thread context.)
+
+======================================================================
+3. ESTADO ACTUAL QUE FUNCIONA
+======================================================================
+- alice.exe abre su ventana, carga libgallium_wgl.dll (native) y
+  opengl32.dll (native), renderer "zink Vulkan 1.3 (PS5 (MESA_RADV))",
+  OpenGL 4.6 Compatibility (Mesa 26.0.8). Log:
+  WINE 0024:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\libgallium_wgl.dll" ... native
+  WINE 0024:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\opengl32.dll" ... native
+  WINE MESA: error: PWGL vendor=Mesa renderer=zink Vulkan 1.3(PS5 (MESA_RADV))
+  WINE MESA: error: PWGL version=4.6 (Compatibility Profile) Mesa 26.0.8
+- Superficie: PWZINK caps current=1280x720 (segun modo elegido en
+  opciones; antes 640x480), PWSTW framebuffer ... format=43.
+- Audio: PW_AUDIO_DIAG grains avanza +191/s audible +191/s (WINMM del
+  guest acaba en el driver WASAPI ps5). 59 fps de presents del titulo.
+- config.cfg del juego (en el prefijo):
+    seta r_mode "5"   seta r_fullscreen "0"
+    seta r_lastValidRenderer "zink Vulkan 1.3(PS5 (MESA_RADV))"
+    (sin r_colorbits en el fichero: vale el por defecto del motor)
+- Returns (Alice2/DXVK) se ve con colores correctos y NO debe tocarse.
+
+======================================================================
+4. SINTOMA DE COLOR (evidencia visual)
+======================================================================
+Capturas del usuario (in-game y pantalla de opciones):
+- Vestido de Alice: marques/azul en el original de 2000; en captura
+  marron-anaranjado. Piel/h brazos azul-grisaceos (deberian ser palidos
+  neutros). Pelo negro se ve azul marino intenso.
+- Poster "OPCIONES DEL JUEGO": papel sepia envejecido en el original;
+  en captura azul claro lavado. Corazon del marco: rojo en el original;
+  en captura purpura.
+- Tubos HUD: el izquierdo se ve azul vivo y el derecho rojo-anaranjado
+  vivo; el usuario lo describe como "colores invertidos" en todo.
+- La consola GDI del propio alice.exe (ventana "Alice Console" con el
+  logo y fondo pergamino) se veia con colores CORRECTOS (rojo del logo,
+  fondo marron): esa ventana va por la ruta GDI/software, no por GL.
+
+======================================================================
+5. INTENTOS DE CORRECCION EN EL TITULO (y por que no funcionaron)
+======================================================================
+El presentador del titulo asume fuente BGRX para TODA ventana guest:
+pw_present.c store_opaque escribe los bytes B,G,R,A tal cual al
+scanout (registrado A8R8G8B8, byte0=azul — ver FINDINGS abajo), lo
+cual es correcto para GDI/DXVK.
+
+- reh49debug6: intercambio R<->B en pw_present.c (compose y scale),
+  activado solo si hay handoff alice1 (pw_present_source_rgbx).
+  Resultado: sin cambio visual. Log clave posterior:
+    PW_WINE64 display released to vulkan close=state shown=17
+    PW_WINE64 vulkan frames idle=1 show=1 buffer=1
+    WINE 0028:err:vulkan:win32u_vkQueuePresentKHR PW_VK_PRESENT cursor hook reached
+  Es decir: tras el arranque, Mesa/libvulkan posee la pantalla y las
+  imagenes del swapchain se presentan por WSI sin pasar por
+  pw_present_scale del titulo.
+- reh49debug7: el mismo intercambio movido al unico paso comun de
+  toda ventana guest, pw_wine_frame_box_put() (pw_wine_display.c:
+  win32u -> present sink -> frame box), con log de prueba:
+    PW_WINE64 alice1 handoff: launching American McGee's Alice rgbx-swap=on
+  Resultado: sigue azul igual (captura de opciones posterior a
+  debug7). Conclusion: los frames GL tampoco pasan por el frame-box
+  en regimen (presentacion WSI directa de Mesa), o el intercambio ya
+  ocurre dos veces aguas abajo en libvulkan y se cancela.
+
+Causa sospechada (no probada con recompilacion): el WSI de Mesa para
+Orbis registra los bufferes de TODOS los swapchains guest con un
+formato fijo. Parche local mesa-patches-ps4/0038 (funcion de creacion
+del scanout, ~linea 486):
++   so->pixel_format = ORBIS_VIDEO_OUT_PIXEL_FORMAT_A8B8G8R8_SRGB;
+y el attach registra con so->pixel_format siempre. A8B8G8R8 en
+VideoOut lee el byte0 como ROJO (medido en hardware, ver abajo), asi
+que el registro casa con imagenes en memoria R,G,B,A (= VkFormat
+R8G8B8A8). DXVK negocia precisamente R8G8B8A8 via las caps de
+superficie del WSI y por eso Returns se ve bien. Zink, en cambio,
+para el visual WGL que elige el juego (log: PWSTW ... format=43)
+crea la imagen en B8G8R8A8 (memoria B,G,R,A), que registrada como
+A8B8G8R8 (byte0=rojo) se muestra con rojo y azul invertidos.
+
+Medicion fundacional (orbis/docs/FINDINGS.md, 2026-10-07, "the first
+prospero-win frame on a PlayStation 4"): con A8B8G8R8_SRGB una columna
+fuente roja llego a memoria como 00 00 ff ff (B,G,R,A correcto del
+compositor) y la television la mostro AZUL: "VideoOut reads byte 0 as
+red: the order it wants is R,G,B,A". El compositor del titulo escribe
+B,G,R,A y por eso el titulo registra A8R8G8B8 (byte0=azul,
+0x80000000) para sus propios buffers. El parche 0038 usa A8R8G8B8 solo
+para los dos buffers propios del titulo, pero A8B8G8R8 (el definido
+en el SDK) para los swapchains guest.
+
+======================================================================
+6. PREGUNTAS PARA LA IA CONSULTORA
+======================================================================
+1. Mesa gallium-wgl (stw): ¿que es exactamente el "format=43" del log
+   PWSTW (mascaras/red-green-blue shifts, bits) en la tabla
+   stw_pixelformat, y a que VkFormat lo mapea Zink? ¿Como se fuerza
+   que idTech3 (ChoosePixelFormat con r_colorbits/r_depthbits/
+   r_stencilbits) elija un visual que Zink mapee a R8G8B8A8 en vez de
+   B8G8R8A8?
+2. En wsi_orbis de su fork de Mesa: la correccion correcta seria
+   derivar so->pixel_format del VkFormat de la imagen (B8G8R8A8 ->
+   A8R8G8B8 0x80000000; R8G8B8A8 -> A8B8G8R8) en vez del hardcode del
+   parche 0038? ¿Que otros sitios registran buffers (attach, title
+   buffers, propios) y que pasaria con DXVK (Returns) si se cambia?
+   Se pide el diff minimo conceptual y los riesgos.
+3. ¿Existe alguna variable de entorno de Mesa/Zink/WSI or PWZINK/PWSTW
+   (en el binario solo se ve PW_TRACE) o de Wine (registry WGL,
+   WINEDLLOVERRIDES) para invertir el orden o elegir formato de
+   superficie sin recompilar Mesa?
+4. Confirmacion de la lectura: con scanout registrado A8B8G8R8
+   (byte0=rojo) e imagen B8G8R8A8 en memoria, ¿el resultado visible
+   esperado es exactamente el de las capturas (vestido azul ->
+   marron, poster sepia -> azul claro, HUD intercambiado)?
+5. ¿Hay alguna ruta para obligar a la ventana GL a presentar por el
+   presentador del titulo (GDI/software) en vez de por WSI directo,
+   sin perder rendimiento ni romper Returns? (p.ej. flags de kopper/
+   PWSTW, o WSI_NO_* en Mesa.)
+6. Si se recompila Mesa: base declarada en README de parches
+   mesa-build/mesa-ps4 commit 1a59cc147b54e3970814b37313e2f27357672e9d
+   + 41 parches locales. ¿El diff de formato es suficiente o hay que
+   tocar tambien la negociacion de caps de superficie (orden de
+   formatos anunciados) para que Zink pida R8G8B8A8?
+
+Experimentos pendientes sin recompilar (solo American, sin tocar
+Returns): editar config.cfg del juego poniendo
+  seta r_colorbits "16" / seta r_depthbits "16"
+y variantes (32 bits explicito, stencil 0) buscando un formato WGL
+distinto del 43 que case con el registro A8B8G8R8. Cada prueba exige
+cerrar la app, editar por FTP y rehacer el ciclo Returns->American.
+
+======================================================================
+7. PIEZAS Y RUTAS LOCALES (por si quieres pedir los binarios)
+======================================================================
+- Mesa patches: orbis-win/src/mesa-patches-ps4/0038-wsi-orbis-show-
+  the-titles-own-frames-while-no-swapchain-presents.patch (linea del
+  hardcode ~486) y 0037/0039 (wsi orbis). Base segun README:
+  mesa-build/mesa-ps4 @ 1a59cc147b54e3970814b37313e2f27357672e9d
+  (la fuente NO esta en este arbol; solo parches).
+- orbis/docs/FINDINGS.md (2026-10-07): medicion byte0=rojo y formato
+  A8R8G8B8 para el compositor.
+- orbis/src/native/pw_vulkan_radv_ps4.c: puente libvulkan del titulo
+  (pw_videoout_show_tiled copia tal cual; el orden lo pone el
+  compositor/draw_scaled B8G8R8A8 lineal en la ruta del titulo).
+- Titulo: prospero/native/wine64_main.c (direct_init handoff,
+  wine_output_sink marcador, guest-exit self-restart) y
+  pw_wine_display.c (frame-box; intercambio debug7 inactivo en la
+  practica por el bypass WSI).
+- Logs de sesion completos en el host (consola): session-4.log
+  (debug2: CreateProcess rechazado), session-7.log (debug5/6/7 con
+  PWSTW format=43, PWZINK, PW_VK_PRESENT).
+- Restricciones: una variable por build, rollback siempre en
+  /data/pkg (reh49limpio/debug5/debug7), no tocar Returns, no borrar
+  en bloque, FTP de consola GoldHEN anonimo puerto 2121.
+======================================================================
+FIN
+======================================================================

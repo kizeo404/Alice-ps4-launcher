@@ -1,0 +1,147 @@
+CONGELAMIENTO: BACKEND DE SINCRONIZACION COMPARTIDO — 08/12/2026
+=================================================================
+
+SESION early60 (el paron volvio)
+--------------------------------
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-early60.pkg
+PRX 8dc8ab6aeed0beb33f608ffe52864803b5945145c1def80e8723b4d0fe0514b8
+Log: logs/console/early60-run/deep.log (2361 lineas)
+
+    t=211.8   PW_GAME_STALL begin cpu_d=1333
+    t=404.8   ultima linea, sigue stall=1 cpu_d=1274
+              -> 193 s sin recuperarse
+
+Durante todo el tramo:
+    cpu_d ~1320 ms/s clavado (min 1149, max 1555)
+    mmap=45249, munmap=2, mprotect=3657  (sin cambios)
+    flexible_free=211968K dmem=951728K heap=463744K (identicos)
+    audio 27561 -> 63762 (el hilo de audio sigue mezclando)
+    PW_PERF 59 fps (es el compositor del title, no el juego)
+    d3d9_age 78 -> 268 (el log de DXVK no escribe: su ultimo cambio
+        fue en t=131.8, normal, solo escribe en la inicializacion)
+
+LECTURA
+-------
+cpu_ms sale de getrusage(RUSAGE_SELF) del proceso entero (title + Wine +
+juego). Si el juego estuviera girando en falso, cpu_d subiria por encima de
+un nucleo. Se queda en 1.32 nucleos constantes, que es el bucle de la UI del
+title a 59 fps. Es decir: los hilos del juego estan BLOQUEADOS, no girando.
+Eso es una espera perdida (lost wakeup), no un bucle infinito del juego.
+
+Comparacion con el paron anterior (freeze-recovered): mismo cuadro, pero
+aquel se recupero a los 177 s y este seguia a los 193 s. La recuperacion no
+es fiable.
+
+CAUSA CANDIDATA PRINCIPAL
+-------------------------
+repos/upstream/prospero-win-*/docs/SHARED_MUTEX_BACKEND.md
+repos/upstream/prospero-win-*/wine/patches/0887-ntdll-ps5-shared-sync-client.patch
+repos/upstream/prospero-win-*/wine/patches/0888-ntdll-ps5-shared-sync-default-on.patch
+
+Patch 0887: backend compartido de EVENTOS y SEMAFOROS. Publica el estado en
+memoria nativa para que las esperas calientes no pasen por el servidor.
+Patch 0888: lo deja ENCENDIDO por defecto cuando el prefix existe y no hay
+ni WINE_PS5_SYNC_SHARED ni el archivo pw_sync_shared.
+
+El propio documento dice, literal:
+    "The real-Wine console semantic matrix, matching module pair,
+     HL2/load/city and 600-second stability gates remain required before
+     runtime acceptance."
+Es decir: el gate de estabilidad en consola de esta funcion NO estaba
+pasado. Y una espera perdida en ese camino deja justo lo que vemos: hilos
+dormidos para siempre, audio vivo, GPU del title presentando.
+
+Confirmado que nuestro ntdll.prx lo lleva: contiene "%s/pw_sync_shared",
+"pw_wineserver_sync_backend" y "n265_record".
+
+Efecto colateral: el parche PW_258 (spin en esperas de evento ya cacheadas)
+solo actua sobre celdas del backend compartido; su valor por defecto es
+50 us aunque no se ponga nada. Con el backend apagado, el spin queda inerte.
+
+CAMBIO APLICADO
+---------------
+prospero/src/pw_game_profile.c
+    families[] acepta ahora el prefijo "WINE_" ademas de PW_, DXVK_, VK_...
+    (sin esto el parser rechaza la linea y no arranca el perfil)
+
+prospero/native/wine64_main.c
+    env = WINE_PS5_SYNC_SHARED=0   (justo despues de PW_SYNC_SPIN_US=50)
+
+Todo lo demas queda igual que early60: receta JkPro de 60, DXVK_FRAME_RATE,
+NATIVE=menu, NATIVE_ONLY, familia ENC/FX/PRESENT_ASYNC, logs y heartbeat.
+
+PRX 6230d093462e085e71484fe9c3b1b6187e59f72ad448e464d32ed45c5eccd0bc
+eboot a71f3f0277f12d16c61e05caca7a515aec99233e5c6c1207584a6e1ef995e83a
+Pkg: IV0000-ALIC00001_00-ALIC000010000000-sync0.pkg
+En /data/pkg quedan early60 y sync0 (syncdebug y heartbeat borrados).
+
+PRUEBA
+------
+1. Base limpia ya puesta (exe 45431c08, d3d9 JkPro 08cab072).
+2. Instalar sync0.pkg.
+3. Jugar 15-20 min en 1080p, en la misma zona donde se congelo.
+4. Si se congela, dejarlo 4 min antes de salir, para ver si recupera.
+5. Bajar deep.log y mirar PW_GAME_STALL y que no haya lineas PW_SYNC258.
+
+Si NO se congela: el backend compartido era el culpable y se queda apagado.
+Si se congela igual: la espera perdida esta fuera de eventos/semaforos
+(mutex, critica, APC o el propio wait del servidor) y pasa a la lista el
+parche de mutex compartidos (0885/0886, misma familia).
+
+DATOS DEL PORT MKKE (Mortal Kombat) — 08/12/2026
+------------------------------------------------
+~/Descargas/MKKE00001
+~/MORTAL K/[Telegram Vk_408]MKKE/ (juego PC, Blur/)
+
+Su runtime es de la misma familia: ntdll.prx, libvulkan, winevulkan,
+wow64native, win32u, opengl32 y wineps5 son byte a byte iguales a los
+nuestros. Cambian dxvknative.prx (b2c117c8, 4336128 bytes frente a nuestro
+86e62a08, 4404304), wineserver.prx, wowblur.prx y su launcher.
+
+Perfil del launcher MK:
+    dll_overrides = d3d9=n
+    winedebug = -all
+    fast_clock = true
+    env = PW_NATIVE_ALERT_UMTX=1
+    env = PW_SERVER_PRIO=699
+    env = DXVK_PS4_NATIVE=menu
+    env = DXVK_PS4_NET_CACHE=3
+No usa PW_SYNC_SPIN_US ni DXVK_PS4_NATIVE_SERVER_CPU. Tampoco apaga
+WINE_PS5_SYNC_SHARED (lo lleva por defecto, como nosotros).
+
+Su cliente d3d9 son tres piezas:
+    d3d9.dll            129024  "BlurV7" puente adaptativo de present
+    d3d9.c988.dll      5999541  DXVK real (marcadores BLUR_*)
+    d3d9_blur_dxvk.dll  118272  forwarder
+El puente BlurV7 rechaza cualquier ejecutable que no sea Blur.exe
+("unexpected Blur.exe refused"), asi que NO es portable a Alice. Su
+dxvk.conf es aun mas corto que el nuestro: maxFrameLatency=1,
+presentInterval=1, memoryTrackTest, 4 hilos de compilacion, sin
+maxFrameRate.
+
+Conclusion del MK: no aporta ninguna pieza de sincronizacion distinta; la
+diferencia de estabilidad, si la hay, viene de que su juego no ejercita el
+mismo patron de esperas. Lo unico reutilizable es DXVK_PS4_NET_CACHE=3,
+pendiente de probar cuando el congelamiento este cerrado.
+
+ADDENDA — 08/12/2026
+--------------------
+El usuario confirma que se congelo "simplemente andando", sin transicion,
+cutscene ni autosave. Es una carrera de timing, no un disparador concreto.
+
+EL WATCHDOG ESTA CIEGO
+----------------------
+El arranque registra:
+    PW_WINE64 fd_capture=skipped reason=dup2-onto-1-or-2-is-EPERM
+En este kernel no se puede dup2 sobre fd 1 ni 2, asi que todo lo que Wine
+escribe con fprintf(stderr) directo se pierde: los volcados del wait
+watchdog ("wine-ps5: ...") y la linea de estado del backend
+("wine-ps5: shared event/semaphore backend: %s").
+Las lineas "WINE xxxx:err:..." si llegan porque van por el canal de debug
+de Wine (ps5log), no por fd 2.
+
+Consecuencia: hoy no podemos ver en que espera exacta se queda cada hilo.
+Si sync0 no resuelve el paron, el siguiente paso es recompilar ntdll.prx
+para que esos volcados salgan por el canal ps5log (o aplicar el parche 0980
+que ademas imprime eip/esp/ebp y las secciones criticas del hilo i386 que
+lleva mas de 3 s en una espera).

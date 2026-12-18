@@ -1,0 +1,173 @@
+HISTORIAL CRONOLOGICO COMPLETO
+==============================
+
+Este archivo reconstruye todos los movimientos importantes del proyecto, desde
+el port inicial hasta el estado actual. Incluye pruebas que funcionaron, pruebas
+que fallaron y conclusiones que parecieron correctas en su momento pero luego se
+descartaron.
+
+FASE 1 - PORT BASE CON JKFLOW Y FRAMEGEN
+----------------------------------------
+- Se uso el runtime JkFlow 1.00 / Jk4Speed 1.11 sobre PS4.
+- El juego corria con Wine wow64 y DXVK modificado por Jk4Speed.
+- Motor real: ~30 fps. DXVK framegen duplicaba la salida a ~60 presentados.
+- Config inicial relevante:
+  DXVK_PS4_FRAMEGEN=2
+  DXVK_PS4_FPS_HUD=1
+  DXVK_HUD=fps,frametimes,memory,devinfo
+  DXVK_PS4_FPS_LOG=1
+  DXVK_FRAME_RATE=0
+- El HUD de DXVK mostraba 59,9 pero el log de fps real (fps_tenths) marcaba 299.
+- PW_PERF frames=58/59 era el contador de submits del title, no fps del juego.
+- Se confirmo con BLUR_FG260 generated=6901 y slow_skips=16 que el framegen
+  estaba generando casi todos los frames.
+
+FASE 2 - INTENTOS DE ARREGLAR EL FRAMEGEN
+-----------------------------------------
+- Se probo DXVK_PS4_FG_SLOW_MS con 12 ms y 20 ms.
+- Resultado: generated=1 y slow_skips=324, es decir, el framegen se desactivaba
+  casi por completo. Se descarto.
+- Se volvio al valor por defecto sin la variable.
+- Se confirmo que los artefactos aparecen en movimientos rapidos y cinematicas,
+  y que el framegen se reinicia con ResetSwapChain.
+
+FASE 3 - IDIOMA, PERFIL Y PANEL DE CARGA
+---------------------------------------
+- Selector de idioma propio: INT/JPN/DEU/ESN/FRA/ITA, guardado en
+  /data/prospero-win/alice-language.txt y pasado como -LANGUAGE=<code>.
+- Perfil "Alice" creado y guardado como seed 0%.
+- ShowProfileCreation=0 para saltar la pantalla de creacion.
+- OSK/autoname para escribir "Alice" cuando hiciera falta.
+- Panel de carga propio para reemplazar el spinner, con elapsed, Wine step y
+  frames muestreados.
+- Se detecto que las configs UE3 necesitan CRLF: reescrituras LF causaban
+  loading infinito de 600-700 s. Se restauraron con CRLF.
+
+FASE 4 - ARRANQUE LENTO
+-----------------------
+- El arranque desde elegir idioma hasta el juego tardaba ~60 s.
+- Se descarto que fuera el seed: seed245 copiaba 1808 archivos en ~199 ms.
+- Se descarto que fueran los videos de intro: con y sin -nostartupmovies el
+  tiempo era el mismo.
+- Se descarto fast_clock como causa: PW_WINE64 fast_clock=on, TSC calibrado.
+- CPU del title ~2 nucleos ocupados de forma estable. Conclusion: coste del
+  traductor x86 de 32 bits bajo Wine.
+- Se decidio que el panel de carga hiciera visible la espera, pero no se resolvio
+  el tiempo real de arranque.
+
+FASE 5 - WINEPS4 v01.16
+-----------------------
+- Se descargo WinePS4-v01.16.pkg (1,58 GB) desde GitHub.
+- Se extrajo con pkgextract: 2072 archivos, incluyendo wineps4.bin,
+  wineps4-lite.bin, dxvk 3.1.1, prefix, wallpapers y sce_module.
+- Se hiso un pkg de Alice con el runtime de WinePS4, parcheando las rutas
+  /data/WinePS4/run.txt, env.txt y desktop.ini a /app0/.
+- Resultado: aparecia el escritorio de WinePS4 y luego arrancaba Alice a los
+  ~7 s. No se queria ese escritorio.
+- Se probo a meter MadnessPatch y configs, pero aparecia "Module not found"
+  porque WINEDLLOVERRIDES=dinput8=n sobrescribia los overrides de DXVK.
+- Se corrigio a "d3d8,d3d9,d3d10core,d3d11,dxgi,dinput8=n".
+- Siguieron errores de modulo y se abandono la ruta WinePS4 como runtime final.
+- Aprendizaje: WinePS4 demostro que el arranque podia ser rapido si el codigo
+  de 32 bits corre nativamente, pero no encajaba con el launcher deseado.
+
+FASE 6 - UI DEL LAUNCHER
+------------------------
+Hubo muchas iteraciones del selector de idioma y el panel de carga:
+- fondo con imagen de Wonderland,
+- rectangulos negros al 60% y texto blanco con TTF de Alice,
+- By KiZeo, Show FPS ON/OFF, Launch,
+- cursor de espada blanca, X roja para el idioma confirmado,
+- porcentaje estimado del 0 al 99 en la carga,
+- contador que empieza despues de elegir idioma.
+Se probaron multiples variantes de assets y render hasta dejar lang.bin,
+loading.bin, sword.bin, cross.bin y font.bin en pkg-stage/ui.
+
+FASE 7 - DESARROLLO DE 60 REALES
+--------------------------------
+- Se observo que en JkFlow el motor se quedaba en 30 reales y solo el framegen
+  daba 60.
+- Se investigaron knobs de DXVK y del traductor sin resultado claro.
+- Se hanizo un build con PW_WOW_TIMING=1; el PRX indico "unavailable thread CPU
+  clock; timing disabled" en PS4, asi que el contador no sirvio.
+- Se descarto que la GPU fuera el limite: RAM/VRAM sobraban y CPU tenia
+  capacidad.
+
+FASE 8 - JKPRO, EL DESCUBRIMIENTO CLAVE
+---------------------------------------
+- El usuario senalo el repo Salru13/JkPro, que corre PES 2013 a 60 en PS4.
+- Se leyo su README y make_pkg_jkpro.sh.
+- JkPro usa el MISMO JkFlow 1.00, con:
+  - d3d9.dll nativo hash 08cab072...,
+  - dxvknative.prx enc17 hash 86e62a08...,
+  - dxn_arm.txt con "oneshot",
+  - dxvk.conf con maxFrameLatency=1, maxFrameRate=60, presentInterval=1,
+    maxAvailableMemory=512, memoryTrackTest=True, evictManagedOnUnlock=True,
+    deferSurfaceCreation=True,
+  - variables DXVK_PS4_NATIVE=menu y familia DXVK_PS4_NATIVE_*.
+- Se descargo JkPro-1.03-JKPR00001.pkg y se extrajo jkpro-files/d3d9.dll.
+- Se copying ese d3d9.dll a la carpeta del juego y se cambio el dxvknative.prx
+  del pkg al enc17 de Jk4Speed.
+- Se escribio dxn_arm.txt y dxvk.conf, se quitaron las variables de framegen y
+  se anadieron las nativas de JkPro.
+- Resultado: 60 fps reales, sin framegen. Log: fps_tenths 598-599, BLUR_FG260=0.
+
+FASE 9 - CONTROLES
+------------------
+- Al principio L1 encogia en vez de L2.
+- Se descubrió que JkFlow entrega L1 como XINPUT_GAMEPAD_LEFT_SHOULDER y L2 solo
+  como gatillo analógico. MadnessPatch invierte hombros/gatillos solo si SDL
+  detecta un mando PlayStation; aquí SDL veia un Xbox 360 porque Wine reporta
+  VendorId=0x045e, ProductId=0x028e.
+- Se probo editar AliceInput.ini y DefaultInput.ini para mover
+  ChangeShrinkingMode a XboxTypeS_LeftTrigger. Rompio el encogimiento porque el
+  juego no veia ese boton digital.
+- Se parcheo pw_wine_display.c para invertir L2->hombro y L1->gatillo. Funciono.
+- Luego seleyo el README y el codigo de MadnessPatch y se confirmo el camino
+  correcto: forzar SDL a detectar PlayStation con gamecontrollerdb.txt type:ps4
+  y SDL_GAMECONTROLLERTYPE, dejar InvertShoulderTriggers=1 y no tocar bindings.
+- Se anadio SDL_GAMECONTROLLERTYPE al perfil; el parser del launcher lo rechazo
+  porque solo admite familias PW_, DXVK_, MESA_, VK_, etc. Eso causo CE-348780.
+- Se ampliaron las capacidades PW_GAME_DEBUG_ENV_MAX y PW_WINE_START_MAX_ENV y
+  se anadio SDL_ a las familias permitidas.
+- Finalmente L2 empezo a encoger con SDL + gamecontrollerdb.
+
+FASE 10 - PANTALLA NEGRA AL ENCOGER
+-----------------------------------
+- Al encogerse en 1080p salia negro todo.
+- No habia ResetSwapChain al encoger, solo los dos resets del arranque.
+- Se quito d3d9.deferSurfaceCreation=True del dxvk.conf.
+- Seguia negro.
+- El usuario descubrio que en 720p no salia negro y que, al volver a 1080p
+  desde 720p, el encogimiento funcionaba. Eso indico estado del swapchain o del
+  render target, no resolucion por si misma.
+- Se corrigieron configs que se habian revertido a 1280x720 y
+  bForceNoMovies=FALSE y se hizo que el launcher force 1920x1080 cada arranque.
+- Funciono una sesion, pero al reinicio reaparecio el negro porque UE3
+  reescribia su config al salir y alice-settings se sincronizaba con esos
+  valores.
+- Se anadio alice_force_video() en el launcher para forzar ResX/ResY,
+  bForceNoMovies y MaxMultisamples despues de restaurar la configuracion.
+- El usuario descubrio que desactivando antialiasing en el juego el shrink
+  funcionaba. Se encontro MaxMultisamples=4 en el original de PC y 1 al
+  desactivarlo. Se hizo que el launcher force MaxMultisamples=1 en cada arranque
+  y se anadio MaxMultisamples=1 al DefaultEngine.ini del juego.
+- Ultimo pkg: aaoff.pkg. Falta confirmacion estable.
+
+FASE 11 - DOCUMENTACION
+-----------------------
+- El usuario pidio documentacion completa antes de seguir aplicando cambios.
+- Se genero esta carpeta en el Escritorio con el estado, rutas, scripts,
+  configs, historial, comandos y pendientes.
+
+ERRORES IMPORTANTES QUE SE CORRIGIERON
+--------------------------------------
+- LF en configs UE3: causaba loading infinito. Siempre CRLF.
+- WINEDLLOVERRIDES incompleto con WinePS4: causaba "Module not found".
+- ResX/ResY con dos pares: UE3 usa el segundo. Habia que corregir ambos.
+- Demasiadas variables env en el perfil: CE-348780 por capacidad y por familia
+  no permitida.
+- SDL_GAMECONTROLLERTYPE sin familia SDL_ permitida: CE-348780.
+- Editar bindings UE3 en vez de arreglar la deteccion SDL: rompia el shrink.
+- Reescribir configs sin controlar la sincronizacion alice-settings: UE3
+  restauraba 720p y AA al reiniciar.

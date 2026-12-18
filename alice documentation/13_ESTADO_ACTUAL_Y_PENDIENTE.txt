@@ -1,0 +1,126 @@
+ESTADO ACTUAL Y PENDIENTE
+=========================
+
+Fecha de esta documentacion: 06/12/2026.
+
+Ultimo pkg subido
+-----------------
+    IV0000-ALIC00001_00-ALIC000010000000-aaoff.pkg
+
+Ultima IP FTP conocida:
+    <console-ip>:2121
+    anonymous, sin password
+
+Regla actual de consola:
+    maximo tres pkgs en /data/pkg.
+    La ultima combinacion conocida fue aaoff, final60 y jkflow-cache2.
+    Si el FTP no responde, primero verificar IP; antes cambio de .102 a .100.
+
+Estado funcional segun ultimas pruebas del usuario
+--------------------------------------------------
+- MadnessPatch cargo sin problemas.
+- L2 encoge con la ruta SDL + gamecontrollerdb.
+- El encogimiento en 1080p mostraba negro antes del ultimo cambio.
+- Desactivar antialiasing dentro del juego lo hacia funcionar.
+- El antialiasing se reactivaba al reiniciar.
+- Ultimo build aaoff fuerza MaxMultisamples=1 en cada arranque.
+- Falta confirmacion del usuario tras varios reinicios consecutivos.
+
+Configuracion final que debe estar en consola
+---------------------------------------------
+DefaultEngine.ini:
+    ResX=1920 (dos veces)
+    ResY=1080 (dos veces)
+    MaxMultisamples=1
+    bForceNoMovies=TRUE
+
+AliceEngine.ini en prefijo y alice-settings:
+    ResX=1920 (dos veces)
+    ResY=1080 (dos veces)
+    MaxMultisamples=1
+    bForceNoMovies=TRUE
+
+MadnessPatch.ini:
+    UseSDLControllerInput=1
+    InvertShoulderTriggers=1
+    EnableControllerIcons=1
+    UsePS3ControllerIcons=2
+    ShowProfileCreation=0
+
+dxvk.conf:
+    maxFrameLatency=1
+    maxFrameRate=60
+    presentInterval=1
+    maxAvailableMemory=512
+    memoryTrackTest=True
+    evictManagedOnUnlock=True
+    SIN deferSurfaceCreation
+
+gamecontrollerdb.txt:
+    type:ps4 para los GUID de Xbox 360 virtual.
+
+Perfil:
+    sin framegen,
+    con DXVK_PS4_NATIVE_*,
+    con SDL_GAMECONTROLLERTYPE y SDL_LOGGING,
+    con DXVK_FRAME_RATE=60.
+
+Pendientes inmediatos
+---------------------
+1. Probar aaoff.pkg:
+    - reiniciar 3 veces seguidas,
+    - entrar en partida,
+    - encoger con L2 en cada sesion,
+    - verificar que no aparece negro.
+2. Si no hay negro, dar por cerrado el tema del shrink.
+3. Verificar iconos del menu de controles: deben ser PS3, no Xbox 360.
+4. Si los iconos siguen Xbox, revisar SDL_GAMECONTROLLERTYPE y
+   gamecontrollerdb con logs.
+5. Si el negro vuelve con MaxMultisamples=1, siguiente paso: quitar
+   evictManagedOnUnlock de dxvk.conf, uno solo.
+6. Si aun vuelve, investigar el render target del shrink dentro del cliente
+   DXVK nativo; no cambiar resolucion ni volver a framegen.
+
+Cosas que NO deben reintroducirse
+---------------------------------
+- DXVK_PS4_FRAMEGEN=2 como solucion de 60.
+- DXVK_PS4_FG_SLOW_MS.
+- WinePS4 como runtime.
+- Escritorio de WinePS4.
+- Raw frames de Blur.
+- Assets/iconos de Blur.
+- d3d9.dll de Jk4Speed en la carpeta del juego.
+- dxvknative.prx b2c117c8.
+- Configs en LF.
+- Segundo ResX/ResY en 1280x720.
+- MaxMultisamples=4.
+- bForceNoMovies=FALSE.
+- Editar AliceInput.ini para arreglar L2.
+- SDL_ fuera de la lista de familias permitidas del parser.
+
+Si algo se rompe, orden de revision
+-----------------------------------
+1. deep.log -> session_end.
+2. d3d9.log -> BLUR_FG260 / fps_tenths / ResetSwapChain.
+3. configs por FTP.
+4. MadnessPatch.ini.
+5. gamecontrollerdb.txt.
+6. Ultimo pkg instalado.
+7. Solo then rebuild.
+
+Nota sobre el AA
+----------------
+El usuario descubrio que con antialiasing desactivado el shrink funcionaba.
+MaxMultisamples=4 es el valor original de PC. El ultimo build lo fuerza a 1.
+Si se vuelve a activar, el negro probablemente vuelve.
+
+ACTUALIZACION 06/12/2026 — BLINDAJE MSAA
+-----------------------------------------
+Ya no dependemos solo de MaxMultisamples=1. El cliente D3D9 nativo fue
+parcheado para que MSAA sea imposible en la API, y dxvk.conf lleva
+d3d9.forceSwapchainMSAA = 0 reescrito por el launcher en cada arranque.
+Detalle completo, hashes, offsets y pasos de despliegue en:
+    16_ANTIALIASING_BLINDADO.txt
+El pkg, el DLL parcheado y el dxvk.conf YA estan subidos a la consola via
+<console-ip>:2121. Se borro jkflow-cache2.pkg; quedan aaoff, final60 y
+nomsaa. Falta instalar nomsaa.pkg y probar AA ON + L2 + varios reinicios.

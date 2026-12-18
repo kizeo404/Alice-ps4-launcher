@@ -1,0 +1,109 @@
+MADNESSPATCH 4.0.7 — ACTUALIZACION CON NUESTROS CAMBIOS
+=======================================================
+
+Fecha: 07/12/2026
+IP FTP actual: <console-ip>:2121 (anonymous). La .108 ya no responde.
+
+RELEASE
+-------
+Wemino/MadnessPatch 4.0.7, publicada 07/12/2026 11:48 UTC.
+ZIP: MadnessPatch.zip, sha256 de5e90332a655fbfce6fcb11bb2dca7c3f4e6f3e3882cb6d41ed6a4b4968780b
+Nota de la release: "Fixed EnableControllerIcons: In-game prompts and the pause
+menu now switch to the device in use in the middle of a level. (#70)"
+La 4.0.6 (05/12) traia mejoras en FixHighFPSPhysX, FixHighFPSClothPhysics y
+FixSlowLoading (el video de carga no se traba mientras carga el nivel).
+
+ARCHIVOS DESPLEGADOS
+--------------------
+Antes de sobrescribir se guardaron en logs/console/madnesspatch-407/:
+    dinput8.dll.before-407    1691136 bytes  sha ad47df9571f601e6... (nuestro 4.0.5 parcheado)
+    MadnessPatch.ini.before-407  9860 bytes  sha fbcb9fd74644ea4b...
+
+Subidos y verificados por lectura remota:
+    /data/Alice/Game/Alice2/Binaries/Win32/dinput8.dll
+        1699328 bytes  sha256 b84dfb3c9ed4ab98c35169294183bcc7f02975af5dc0f3d1276d18907bc8be6f
+    /data/Alice/Game/Alice2/Binaries/Win32/MadnessPatch.ini
+        10157 bytes  sha256 d25564efe87ce7abf268b5973e221e13dd5ee67114b61382c5ea2d5da103d58c
+
+No hizo falta pkg nuevo: dinput8.dll y MadnessPatch.ini viven en /data/Alice,
+fuera del pkg.
+
+PARCHE DE ICONOS RE-DERIVADO
+----------------------------
+El DLL original de 4.0.7 tiene sha 09d61977ac79862abefcc4371fe1025dac7e5789fe5f65016bb0ae2bb2a4d71b.
+En 4.0.7 el site GetCalloutPlatform apunta a un envoltorio en 0x10069df0 que
+llama a un helper en 0x10069d60; el helper sigue teniendo comprobaciones de
+dispositivo, asi que el viejo parche de 2 bytes ya no aplicaba.
+
+Se sustituye el envoltorio por una escritura directa del set 3 (PS3):
+    VA 0x10069df0, offset de fichero 0x68df0
+    original: 55 8b ec 56 8b 75 10 85 f6 74 09 8b 0e e8 5e
+    parche:   8b 44 24 0c 85 c0 74 06 c7 00 03 00 00 00 c3
+              mov 0xc(%esp),%eax   ; result (tercer argumento)
+              test %eax,%eax
+              je ret
+              movl $3,(%eax)       ; PS3
+              ret
+Verificado con objdump. El resultado del callout siempre es PS3, sin depender
+de g_State.isUsingGamepad ni del dispositivo SDL.
+
+Script: scripts/patch-madnesspatch407-icons.py (hash-check + --check).
+
+INI FUSIONADO
+-------------
+Se tomo el MadnessPatch.ini limpio de 4.0.7 (con BOM y CRLF) y se reaplicaron
+nuestros 10 valores, que no son los defaults de la release:
+    [Display] AutoResolution = 0
+    [Fixes] UpgradeToXAudio29 = 0
+    [General] AchievementSupport = 0
+    [General] ShowProfileCreation = 0
+    [Graphics] FixAspectRatio = 0
+    [Graphics] ForceHighResTextures = 0
+    [Graphics] ImprovedBinkVideo = 0
+    [Graphics] ImprovedTextureStreaming = 0
+    [Graphics] MaxFPS = 60
+    [Input] UsePS3ControllerIcons = 2
+
+Se conservan automaticamente los valores que ya coinciden con el default:
+    UseSDLControllerInput = 1
+    EnableControllerIcons = 1
+    InvertABXYButtons = 1
+    InvertShoulderTriggers = 1
+    DisableBackgroundLevelStreaming = 1
+    RestoreMenuMouseCursor = 1
+    FixInputBinding = 1
+    ScriptFixes = 1
+    FixSlowLoading = 1
+    y todos los FixHighFPS* = 1
+
+NO se tocaron:
+    d3d9.dll nativo parcheado anti-MSAA (42883be33f5f32b0...)
+    dxvk.conf con forceSwapchainMSAA=0 y numCompilerThreads=6
+    gamecontrollerdb.txt con type:ps4
+    perfil del launcher y sus variables DXVK_PS4_NATIVE_*
+    configs UE3 (CRLF, 1920x1080, MaxMultisamples=1, bForceNoMovies=TRUE)
+
+ESTADO DEL RENDIMIENTO ANTES DE ESTA ACTUALIZACION
+--------------------------------------------------
+Sesion logs/console/perf-threads6:
+    DXVK: Read 1111 valid state cache entries
+    DXVK: Using 6 compiler threads  (confirmado)
+    600 muestras, max 61.8, min 5.8; 45 muestras por debajo de 45 fps.
+    Filas 1-16 a 59.9-60.0; filas 17-44 en 5.8-31.8; fila 45 vuelve a 59.6.
+    El tramo malo sigue siendo la entrada a la zona (~50 s), no el estado
+    estacionario. 4.0.7 puede reducirlo por sus mejoras de PhysX/cloth/loading.
+
+PENDIENTE
+---------
+Reiniciar y comprobar:
+- Primeros callouts con iconos PS3 sin el parpadeo de RB/LT.
+- L2 sigue encogiendo.
+- Menus de pausa con iconos PS3 -> RESUELTO el 08/12/2026 en
+  27_MADNESSPATCH_PS3_FIJO.txt: segundo parche en MenuIcons para forzar PS3
+  tambien cuando g_State.gamepadMenus no esta activo.
+- Comparar el tramo de 30 fps de entrada con la sesion anterior.
+
+REVERSION
+---------
+Subir logs/console/madnesspatch-407/dinput8.dll.before-407 y
+MadnessPatch.ini.before-407 a la misma ruta.

@@ -1,0 +1,174 @@
+BLINDAJE DE ANTIALIASING — MSAA IMPOSIBLE AUNQUE EL MENÚ DIGA ON
+=================================================================
+
+Fecha: 06/12/2026
+Motivo: el usuario confirmó que el antialiasing es lo que provoca la pantalla
+negra al encoger con L2 en 1080p. Con AA off no sale negro. El problema era que
+el jugador final podía volver a poner AA ON en el menú del juego y recuperar el
+bug, aunque el launcher forzara MaxMultisamples=1 al arrancar.
+
+RESUMEN DE LAS TRES CAPAS
+-------------------------
+
+Capa 1 — configuración UE3 (la que ya existía):
+    El launcher fuerza MaxMultisamples=1 en AliceEngine.ini en cada arranque.
+    Ahora usa alice_force_key(), que reescribe CUALQUIER valor de la clave,
+    no solo los cuatro valores conocidos (4, 2, 8, 16). También fuerza
+    ResX=1920, ResY=1080 y bForceNoMovies=TRUE con el mismo método.
+
+Capa 2 — swapchain DXVK:
+    d3d9.forceSwapchainMSAA = 0 en dxvk.conf.
+    El cliente JkPro es DXVK 1.10.3 y todavía soporta esta opción
+    (-1 = aplicación, 0..16 = override; eliminada en DXVK 2.7).
+    El launcher reescribe dxvk.conf completo en cada arranque, así que un
+    usuario no puede restaurar deferSurfaceCreation ni quitar el override.
+
+Capa 3 — parche binario del cliente D3D9 (la capa definitiva):
+    El cliente nativo se parchea para que MSAA no exista en la API:
+      a) D3D9Adapter::CheckDeviceMultiSampleType devuelve
+         D3DERR_NOTAVAILABLE para cualquier tipo distinto de NONE.
+         UE3 ve el dispositivo sin soporte MSAA y no puede activarlo.
+      b) DecodeMultiSampleType fuerza *pSampleCount = 1 y devuelve S_OK.
+         Por ahí pasan TODOS los render targets de color, las superficies de
+         depth/stencil y las texturas multisample. La aplicación puede pedir
+         4 samples y recibe 1; el menú puede mostrar ON y el resultado sigue
+         siendo una superficie de un solo sample.
+
+DETALLES DEL PARCHE BINARIO
+---------------------------
+
+Archivo original:
+    ~/alice/out/jkpro-extracted/jkpro-files/d3d9.dll
+    SHA256: 08cab072514f9e481a56a16454f4d9aa675f2da793bfb190cf18830712281d7a
+
+Archivo parcheado:
+    ~/alice/out/d3d9-msaaoff/d3d9.dll
+    SHA256: 42883be33f5f32b0deeae5cbe9bf5bade4bf3cfc34b446574ecb09986b5d76c7
+
+PE i386, ImageBase 0x62440000, .text VA 0x62441000 / RAW 0x1000.
+El offset de fichero = VA - 0x62440000.
+
+Parche A — CheckDeviceMultiSampleType
+    VA 0x62447346, offset 0x7346
+    original: 8d 47 ff 85 f8 75 23
+              lea -1(%edi),%eax / test %edi,%eax / jne NOTAVAILABLE
+    parche:   85 ff 75 26 90 90 90
+              test %edi,%edi / jne 0x62447370 / nop nop nop
+    Efecto: si el tipo de muestreo no es D3DMULTISAMPLE_NONE, la función
+    devuelve D3DERR_NOTAVAILABLE (0x8876086A).
+
+Parche B — DecodeMultiSampleType
+    VA 0x6253cdf9, offset 0xfcdf9
+    original: 85 c0 74 43 8d 50 ff 85 c2 75 43 8b
+    parche:   85 db 74 3f c7 03 01 00 00 00 eb 37
+              test %ebx,%ebx / je S_OK / movl $1,(%ebx) / jmp S_OK
+    Efecto: escribe VK_SAMPLE_COUNT_1_BIT en el puntero de salida y devuelve
+    S_OK sin validar el tipo ni mirar los sample counts del dispositivo.
+    El test inicial conserva la seguridad si un llamador pasa NULL.
+
+Hash de los 4 llamadores de DecodeMultiSampleType:
+    0x6245c29b, 0x6245c3c5, 0x62530e4f, 0x6253165b.
+    Todos usan el puntero de salida; ninguno depende de que se rechace un tipo
+    inválido.
+
+El script verifica el PE (machine i386, image base), el hash original y los
+bytes exactos de cada zona antes de escribir. Es rechazable: si los bytes no
+coinciden, aborta. Modo --check imprime el estado de cada parche.
+
+Script:
+    ~/alice/scripts/patch-dxvk-msaa.py
+    python3 scripts/patch-dxvk-msaa.py <d3d9.dll original> <dir salida>
+    python3 scripts/patch-dxvk-msaa.py <d3d9.dll> /tmp/x --check
+
+Verificación hecha con objdump:
+    62447346: 85 ff   test %edi,%edi
+    62447348: 75 26   jne 62447370
+    6253cdf9: 85 db   test %ebx,%ebx
+    6253cdfb: 74 3f   je  6253ce3c
+    6253cdfd: c7 03 01 00 00 00  movl $0x1,(%ebx)
+    6253ce03: eb 37   jmp 6253ce3c
+
+dxvk.conf generado (CRLF en el launcher, LF en el fichero local):
+    d3d9.maxFrameLatency = 1
+    d3d9.maxFrameRate = 60
+    d3d9.presentInterval = 1
+    d3d9.maxAvailableMemory = 512
+    d3d9.memoryTrackTest = True
+    d3d9.evictManagedOnUnlock = True
+    d3d9.forceSwapchainMSAA = 0
+    Sin d3d9.deferSurfaceCreation.
+
+CAMBIOS EN EL LAUNCHER
+----------------------
+Archivo:
+    build/alice-title/native298-package277/prospero/native/wine64_main.c
+
+- alice_force_key(): reescritura por líneas, case-sensitive en minúsculas,
+  preserva el resto del archivo y escribe CRLF.
+- alice_force_video() usa alice_force_key para ResX, ResY, bForceNoMovies y
+  MaxMultisamples.
+- alice_force_dxvk_conf() escribe el dxvk.conf completo en
+  /data/Alice/Game/Alice2/Binaries/Win32/dxvk.conf si no contiene ya
+  forceSwapchainMSAA=0 o si contiene deferSurfaceCreation. Se llama desde
+  alice_settings(prefix, 0), junto a la restauración de ajustes.
+- Log: "PW_WINE64 Alice dxvk.conf forced forceSwapchainMSAA=0".
+
+BUILDS LOCALES HECHOS
+---------------------
+- build-title-alice.sh: OK, sin errores.
+  eboot.bin  56112 bytes  sha256 a71f3f0277f12d16c61e05caca7a515aec99233e5c6c1207584a6e1ef995e83a
+  relocated_wine_app.prx 1412448 bytes sha256 28ac4e39b9b560103a30b59456982b079aca28cb4c13f3c8b04aaf6da9f0cd8f
+- build-alice-pkg.sh: OK, pkg validado con todos los digest OK.
+  out/IV0000-ALIC00001_00-ALIC000010000000.pkg  548208640 bytes
+
+DESPLIEGUE REALIZADO — 06/12/2026
+----------------------------------
+IP FTP activa: <console-ip>:2121 (anonymous, sin password).
+Las IPs anteriores .100 y .102 no responden ("No route to host").
+
+Antes de sobrescribir se bajo el DLL de la consola a
+    logs/console/pre-nomsaa/d3d9.dll.console-backup
+y se verifico que era el original 08cab072514f9e… (6839061 bytes).
+Tambien se guardo logs/console/pre-nomsaa/dxvk.conf.console-backup.
+
+Subido y verificado por lectura remota:
+- /data/Alice/Game/Alice2/Binaries/Win32/d3d9.dll
+  6839061 bytes, sha256 42883be33f5f32b0deeae5cbe9bf5bade4bf3cfc34b446574ecb09986b5d76c7
+- /data/Alice/Game/Alice2/Binaries/Win32/dxvk.conf
+  192 bytes, contiene d3d9.forceSwapchainMSAA = 0 y NO contiene deferSurfaceCreation
+- /data/pkg/IV0000-ALIC00001_00-ALIC000010000000-nomsaa.pkg
+  548208640 bytes
+
+Se borro IV0000-ALIC00001_00-ALIC000010000000-jkflow-cache2.pkg (el mas
+antiguo, 05/12 14:48) para mantener maximo tres pkgs. Quedan:
+    aaoff.pkg, final60.pkg, nomsaa.pkg
+
+PRUEBA PENDIENTE DEL USUARIO
+---------------------------
+1. Instalar nomsaa.pkg desde GoldHEN Package Installer.
+2. Entrar en partida y poner ANTIALIASING ON en el menu del juego a proposito.
+3. Encoger con L2 y comprobar que NO sale negro.
+4. Reiniciar al menos 3 veces y repetir.
+5. Bajar deep.log y AliceMadnessReturns_d3d9.log y verificar:
+   - "PW_WINE64 Alice dxvk.conf forced forceSwapchainMSAA=0" (solo si el
+     launcher tuvo que reescribir el archivo; si ya estaba bien, no lo logea)
+   - fps_tenths 598/599, BLUR_FG260 ausente
+   - sin ResetSwapChain extra al encoger
+   - debug_env con SDL_GAMECONTROLLERTYPE y sin DXVK_PS4_FRAMEGEN
+
+REVERSION
+---------
+Si algo falla, subir logs/console/pre-nomsaa/d3d9.dll.console-backup a
+/data/Alice/Game/Alice2/Binaries/Win32/d3d9.dll y volver a instalar aaoff.pkg.
+
+RIESGOS Y NOTAS
+---------------
+- El cliente parcheado NO cambia el camino nativo de 60 fps: los dos bytes
+  parcheados están en la consulta de capacidad y en la conversión de muestreo.
+  No se tocaron present, encode, framegen ni reloj.
+- Si aparece CE-348780, mirar deep.log: no debería cambiar nada del perfil.
+- Si el juego deja de arrancar, restaurar el d3d9.dll original 08cab072 desde
+  out/jkpro-extracted/jkpro-files/d3d9.dll. El pkg no afecta al DLL.
+- d3d9.forceSwapchainMSAA fue eliminado en DXVK 2.7, pero este cliente es
+  1.10.3 y la opción existe (confirmado en strings del propio DLL).
+- No volver a framegen, no volver a WinePS4, no tocar bindings UE3.

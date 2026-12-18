@@ -1,0 +1,74 @@
+MADNESSPATCH 4.0.7: PS3 FIJO EN CALLOUTS Y MENUS — 08/12/2026
+=============================================================
+
+SINTOMA
+-------
+El patch estaba activo, pero en controles/pausa salian iconos Xbox 360.
+
+DIAGNOSTICO (codigo del tag 4.0.7 que publico Wemino el 07/12)
+-------------------------------------------------------------
+- CalloutIcons -> ResolveCalloutPlatform: el parche de doc 19 ya escribia el
+  set 3 (PS3) directamente en el wrapper 0x10069df0.
+- MenuIcons solo escribe el set deseado si g_State.gamepadMenus (byte
+  0x101932a2) esta a true. Con el mando PS4 entrando como XInput inyectado
+  por el launcher, ese flag no se enciende y el menu se quedaba Xbox.
+- UsePS3ControllerIcons=2 hace que DesiredControllerIconSet() devuelva 3
+  siempre, asi que la unica barrera era ese flag.
+
+ESTADO RESTAURADO SEGUN DOCS 15/17/19/24
+----------------------------------------
+- MadnessPatch.ini NO se toco. Sigue con los 10 valores propios documentados:
+  AutoResolution=0, UpgradeToXAudio29=0, AchievementSupport=0,
+  ShowProfileCreation=1, FixAspectRatio=0, ForceHighResTextures=0,
+  ImprovedBinkVideo=0, ImprovedTextureStreaming=0, MaxFPS=60,
+  UsePS3ControllerIcons=2. El resto en defaults: UseSDLControllerInput=1,
+  EnableControllerIcons=1, InvertShoulderTriggers=1, todos los FixHighFPS*=1.
+- dinput8.dll: ahora los DOS caminos fuerzan PS3.
+
+PATCH APLICADO (2 puntos sobre el 4.0.7 pristino)
+-------------------------------------------------
+Fuente: out/madnesspatch-407/dinput8.dll
+sha256 09d61977ac79862abefcc4371fe1025dac7e5789fe5f65016bb0ae2bb2a4d71b
+
+1) CalloutIcons wrapper, VA 0x10069df0, offset de fichero 0x691f0:
+   original  55 8b ec 56 8b 75 10 85 f6 74 09 8b 0e e8 5e
+   parche    8b 44 24 0c 85 c0 74 06 c7 00 03 00 00 00 c3
+   -> mov DWORD PTR [result],3 incondicional (igual que doc 19).
+
+2) MenuIcons, VA 0x10069e21, offset de fichero 0x69221:
+   original  74 30   (je 0x10069e53; salta si !gamepadMenus)
+   parche    90 90   (nop nop)
+   -> entra siempre en DesiredControllerIconSet(); con UsePS3=2 escribe 3.
+
+Script: scripts/patch-madnesspatch407-all-ps3.py (hash-check y --check).
+Salida: out/dinput8-ps3all/dinput8.dll
+sha256 d006c4cd7b7cffbc8a146132214e8af9380aa5b9649c43a0245eed337b424fff
+--check imprime "CalloutIcons=PS3-fixed  MenuIcons=PS3-fixed".
+objdump confirma mov DWORD PTR [eax],0x3 en 0x10069df8 y los dos nop en
+0x10069e21.
+
+DESPLIEGUE
+----------
+Sobrescrito /data/Alice/Game/Alice2/Binaries/Win32/dinput8.dll.
+Leido de vuelta por FTP: 1699328 bytes, mismo sha256, MATCH True.
+Backup del DLL anterior (b84dfb3c...) en
+logs/console/madnesspatch-menu-ps3-20261207-2344/dinput8.dll.before-menu
+No hizo falta pkg: dinput8.dll vive en /data/Alice, fuera del pkg.
+
+REVERSION
+---------
+Subir el backup a la misma ruta. El ini no se toco.
+
+COMPROBAR TRAS REINICIAR
+------------------------
+- Callouts del nivel ("Pulsa RB/LT...") con iconos PS3.
+- Menu de pausa/controles con iconos PS3.
+- F2 abre la consola de desarrollo (EnableConsole=1): confirma que el DLL
+  esta cargado.
+- L2 sigue encogiendo (no se toca XInput ni InvertShoulderTriggers).
+
+NO CAMBIADO
+-----------
+- Los siete fixes que doc 19 desactivo a proposito siguen como estaban.
+  Son parte del estado conocido bueno, no un descuido.
+- dxvk.conf, d3d9.dll, perfiles, saves y pkgs sin tocar en esta ronda.

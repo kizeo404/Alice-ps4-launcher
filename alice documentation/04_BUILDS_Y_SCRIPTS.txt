@@ -1,0 +1,151 @@
+BUILDS Y SCRIPTS
+================
+
+Principio general
+-----------------
+Nunca se construye el runtime completo. Se usa el runtime precompilado de
+JkFlow/Jk4Speed en pkg-stage y solo se reconstruyen:
+- eboot.bin,
+- sce_module/relocated_wine_app.prx,
+- y luego se empaqueta todo con PkgTool.Core.
+
+El driver principal es:
+    scripts/build-title-alice.sh
+
+Ese script:
+- define ALICE_ROOT, ALICE_NOSPACE, rutas del title y del runtime,
+- exporta variables PW_* para el build,
+- copia stubs libc.prx y libSceFios2.prx,
+- prepara el seed245 desde projects/alice-ps4/pkg-stage/seed245,
+- calcula N245_SEED_END con tail -c 65 del seed.idx,
+- llama a build-relocatable-wine-ps4.sh,
+- deja los artefactos en reloc-build.
+
+Comando:
+    cd "~/alice"
+    bash scripts/build-title-alice.sh > logs/title-build-<nombre>.log 2>&1
+
+Salida esperada:
+    build/alice-title/native298-package277/reloc-build/eboot.bin
+    build/alice-title/native298-package277/reloc-build/prx/relocated_wine_app.prx
+
+Si el build falla:
+    grep -n -i "error:" logs/title-build-<nombre>.log | head
+
+Errores vistos:
+- static assertion failed por WINE64_FIXED_ENV_COUNT + CAPACITY > PW_WINE_START_MAX_ENV.
+  Se resolvio subiendo PW_WINE_START_MAX_ENV a 64.
+- WINE64_GAME_DEBUG_ENV_MAX insuficiente. Se subio PW_GAME_DEBUG_ENV_MAX a 24.
+- "call to undeclared library function 'snprintf'". Se resolvio anadiendo
+  #include <stdio.h> a pw_launcher_render.c.
+- "N245_SEED_END" invalido si el seed no coincide con el stage.
+
+Copia de artefactos al stage
+----------------------------
+Despues de build-title-alice.sh:
+    B2="$A/build/alice-title/native298-package277/reloc-build"
+    S="$A/projects/alice-ps4/pkg-stage"
+    cp -p "$B2/eboot.bin" "$S/eboot.bin"
+    cp -p "$B2/prx/relocated_wine_app.prx" "$S/sce_module/relocated_wine_app.prx"
+
+Empaquetado
+-----------
+Driver:
+    projects/alice-ps4/scripts/build-alice-pkg.sh
+
+Hace:
+- verifica eboot.bin, prx, sce_sys, seed245,
+- construye files.tsv con find sobre pkg-stage,
+- genera GP4 con scripts/make_gp4.py,
+- llama a PKGTOOL pkg_build,
+- valida con PKGTOOL pkg_validate,
+- deja el pkg en out.
+
+Comando:
+    bash projects/alice-ps4/scripts/build-alice-pkg.sh > logs/pkg-build-<nombre>.log 2>&1
+
+PKGTOOL:
+    $ORBIS_SDK/sdk/bin/linux/PkgTool.Core
+    definido en scripts/env.sh.
+    Requiere LD_LIBRARY_PATH con runtime/openssl11/lib.
+
+GP4:
+    Content ID fijo: IV0000-ALIC00001_00-ALIC000010000000
+    passcode ceros, storage_type digital50, app_type full, un chunk.
+
+pkg_build escribe:
+    out/IV0000-ALIC00001_00-ALIC000010000000.pkg
+
+Validacion tipica:
+    [OK] PARAM_SFO digest
+    [OK] PFS Image Digest
+    [OK] Body Digest
+    [OK] PKG Header Signature
+    [OK] Debug RIF Signature
+
+Subida
+------
+Python con ftplib:
+    from ftplib import FTP
+    f = FTP()
+    f.connect("<console-ip>", 2121, timeout=30)
+    f.login("anonymous", "")
+    f.cwd("/data/pkg")
+    with open(local_pkg,"rb") as fp:
+        f.storbinary("STOR "+remote_name, fp, blocksize=262144)
+
+Tiempo de subida observado:
+    ~80-120 s para pkgs de ~548 MB.
+    ~280 s para pkgs de WinePS4 de ~1,59 GB.
+
+Regla de pkgs
+-------------
+Maximo tres pkgs en /data/pkg. Al subir uno nuevo se borra el mas antiguo que ya
+no se usa. No se borra el pkg debug mientras se este probando algo.
+
+Ciclo tipico usado
+------------------
+1. Cambiar codigo fuente.
+2. bash scripts/build-title-alice.sh
+3. Copiar eboot.bin y relocated_wine_app.prx al stage.
+4. Ajustar configs/asset en pkg-stage.
+5. bash projects/alice-ps4/scripts/build-alice-pkg.sh
+6. Subir pkg con nombre nuevo.
+7. Instalar desde GoldHEN Package Installer.
+8. Probar una sola cosa.
+9. Bajar logs y decidir.
+
+Builds especiales
+-----------------
+- build-alice-wineps4-pkg.sh y build-alice-wineps4-v2.sh:
+  versiones experimentales que empaquetan Alice sobre el runtime de WinePS4.
+  No son el runtime final. Sirven como registro de la prueba.
+- wineps4-alice-stage.py y wineps4-alice-restore.py:
+  utilidades para preparar/restaurar esa ruta.
+- upload-alice-wineps4.py:
+  subida del pkg WinePS4 y configuracion de run.txt/env.txt.
+
+Estado de los pkgs locales
+--------------------------
+En out/ quedan varios pkgs historicos:
+    alice-classic-backup.pkg
+    IV0000-ALICE0001_00-ALICE00010000000.pkg
+    JkPro-1.03.pkg
+    IV0000-ALIC00001_00-ALIC000010000000-native4.pkg
+    IV0000-ALIC00001_00-ALIC000010000000.pkg (build generic)
+    WinePS4-v01.16.pkg
+    wineps4 variants
+El ultimo funcional subido fue aaoff.pkg. En la consola queda como maximo
+aaoff, final60 y jkflow-cache2 (o variantes segun la ultima sesion).
+
+Cuidados
+--------
+- No reconstruir el runtime completo salvo que se quiera cambiar Wine.
+- No mezclar un eboot nuevo con un PRX viejo: siempre copiar ambos juntos.
+- El hash END del seed.idx debe coincidir con el PRX; si no, primera instalacion
+  falla con E110.
+- Cualquier cambio en variables del perfil debe respetar:
+    PW_GAME_DEBUG_ENV_MAX=24
+    PW_WINE_START_MAX_ENV=64
+    familias permitidas en debug_env_field: PW_, DXVK_, VKD3D_, MESA_,
+    GALLIUM_, ZINK_, RADV_, VK_, SDL_.

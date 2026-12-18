@@ -1,0 +1,57 @@
+CONTADOR DE FPS PROPIO — 07/12/2026
+==================================
+
+Problema: el usuario ve 40-50 fps en el overlay de GoldHEN, pero nuestro
+contador BLUR_HUD271 fps_tenths no escribia lineas en las ultimas sesiones,
+así que no podiamos contrastar la medicion.
+
+Causa: el perfil tenia DXVK_PS4_FPS_LOG=1 pero NO tenia DXVK_PS4_FPS_HUD.
+JkPro pone exactamente "env = DXVK_PS4_FPS_HUD=fps" en su perfil de
+produccion (jk_config.c / jkpro_prepare.inc). Sin esa variable el HUD de
+DXVK no se activa y el logger no emite las lineas BLUR_HUD271.
+
+Cambio aplicado:
+- Anadida "env = DXVK_PS4_FPS_HUD=fps" al perfil alice-direct.
+- PW_GAME_DEBUG_ENV_MAX quedo en 28 (uso actual 26).
+- PRX sha256 dba01e6d7fe2bc48005e4de3cd8ace1a5f5d1a6e86529bd7279c7335d1ea25a5
+- Pkg: IV0000-ALIC00001_00-ALIC000010000000-fpshud.pkg, validado.
+- Se borro nomsaa.pkg por antiguo. Quedan fpshud, nativeonly, syncspin.
+
+Importante sobre los logs:
+- DXVK trunca AliceMadnessReturns_d3d9.log al crear el dispositivo. Cuando el
+  title reinicia al salir del juego, ese archivo se sobrescribe con la sesion
+  nueva del launcher. Por eso hay que descargar los logs MIENTRAS se esta en
+  el juego, o sacar una copia antes de salir.
+- El archivo junto al exe (/data/Alice/Game/Alice2/Binaries/Win32/) queda en
+  0 bytes: todos los datos estan en /data/prospero-win/logs/.
+
+COMO MEDIR
+----------
+1. Instalar fpshud.pkg.
+2. Dar Launch, esperar a entrar en partida y jugar 1-2 min.
+3. Enviar un mensaje SIN SALIR del juego.
+4. Se baja /data/prospero-win/logs/AliceMadnessReturns_d3d9.log y se leen:
+   grep BLUR_HUD271 | fps_tenths
+5. Comparar con el numero que marca el overlay en pantalla.
+6. Mantener DXVK_PS4_FPS_LOG=1 y DXVK_LOG_LEVEL=info: los logs siguen activos.
+
+VEREDICTO (07/12/2026)
+----------------------
+Con fpshud.pkg el usuario ve el contador de DXVK en pantalla y confirma:
+maximo 50 a ratos, lo habitual 36-40.
+El log de RADV (logs/console/nativeonly-final/radv.log) confirma la cifra:
+ventanas de 5 s con 23, 60, 47, 60, 57, 52, 55 y 49 presents (media 50,4).
+El driver solo espera 0-13 ms por GPU, pero gasta 3,2-3,5 nucleos de CPU:
+es cuello de traduccion/CPU, no de VRAM ni de GPU.
+
+El archivo d3d9.log sigue sin escribir BLUR_HUD271 aunque el HUD se ve en
+pantalla: es un problema de volcado del logger, no del contador. Para medir
+se usa el overlay visible y las lineas BUDGET de radv.log.
+
+SIGUIENTE A/B: INFLIGHT=2
+-------------------------
+Se desplego IV0000-ALIC00001_00-ALIC000010000000-inflight2.pkg con una sola
+variable nueva: DXVK_PS4_NATIVE_INFLIGHT=2 ("Present waits for the frame two
+back"). PRX sha256 f53f09892057a5a468db94bb676523ba0986060de3d18e240bf08a4fe8fe111b.
+Se borro syncspin.pkg por antiguo. Quedan fpshud, inflight2, nativeonly.
+Si no mejora, volver a fpshud.pkg sin reconstruir nada.

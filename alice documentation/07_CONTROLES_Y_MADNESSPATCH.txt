@@ -1,0 +1,130 @@
+CONTROLES Y MADNESSPATCH
+=======================
+
+Cadena de entrada
+-----------------
+DualShock 4 -> PS4 title (PwPadPs5) -> pw_wine_game_pad() -> XINPUT_STATE en Wine
+-> XINPUT1_3.dll -> MadnessPatch hook XInputGetState -> UE3 PlayerInput.
+
+Sin MadnessPatch, JkFlow entrega:
+- L1 -> XINPUT_GAMEPAD_LEFT_SHOULDER
+- L2 -> bLeftTrigger (analogico)
+- R1 -> XINPUT_GAMEPAD_RIGHT_SHOULDER
+- R2 -> bRightTrigger (analogico)
+
+UE3 Alice bindings originales:
+- ChangeShrinkingMode en XboxTypeS_LeftShoulder.
+- ChangeCameraMode en XboxTypeS_LeftTrigger.
+- Fire/ataque en XboxTypeS_RightTrigger.
+- SwitchEmotion/TriggerDodge en XboxTypeS_RightShoulder.
+
+Por eso, sin inversion, L1 encoge y no L2.
+
+Como funciona InvertShoulderTriggers
+------------------------------------
+Codigo real de MadnessPatch (include/Controller.hpp, PollController):
+
+    if (s_capabilities.style == GamepadStyle::PlayStation && InvertShoulderTriggers)
+    {
+        if (leftTrigger > TRIGGER_TO_BUTTON_THRESHOLD)
+            buttons |= XINPUT_GAMEPAD_LEFT_SHOULDER;
+        if (rightTrigger > TRIGGER_TO_BUTTON_THRESHOLD)
+            buttons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
+
+        pState->Gamepad.bLeftTrigger = leftBumper ? 255 : 0;
+        pState->Gamepad.bRightTrigger = rightBumper ? 255 : 0;
+    }
+    else
+    {
+        if (leftBumper) buttons |= XINPUT_GAMEPAD_LEFT_SHOULDER;
+        if (rightBumper) buttons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
+        pState->Gamepad.bLeftTrigger = (leftTrigger * 255) / 32767;
+        pState->Gamepad.bRightTrigger = (rightTrigger * 255) / 32767;
+    }
+
+Con PlayStation + invert=1:
+- L2 (trigger) -> LEFT_SHOULDER -> ChangeShrinkingMode -> ENCOGER.
+- L1 (bumper) -> bLeftTrigger -> ChangeCameraMode -> lock-on.
+- R2 (trigger) -> RIGHT_SHOULDER -> dodge/emocion.
+- R1 (bumper) -> bRightTrigger -> Fire/ranged.
+
+Manual PS3 confirmado:
+- L2 Shrink
+- L1 Lock-on
+- R2 Dodge
+- R1 Fire ranged
+
+Por que no funcionaba al principio
+----------------------------------
+Wine reporta XINPUT capabilities con:
+    VendorId = 0x045e
+    ProductId = 0x028e
+Eso es un Xbox 360 cableado. SDL lo detecta como GamepadStyle::Xbox y la
+condicion s_capabilities.style == PlayStation nunca se cumple. Con
+InvertShoulderTriggers=1 no habia inversion y L1 seguia encogiendo.
+
+Camino correcto segun README
+----------------------------
+README de MadnessPatch:
+- SDL Controller Support: PlayStation icons automatically displayed when a
+  PlayStation controller is detected.
+- Release 3.1.0/3.1.1: "Add InvertShoulderTriggers: Uses the intended binding
+  for Playstation controllers".
+
+Por tanto:
+1. UseSDLControllerInput=1.
+2. SDL debe detectar PlayStation.
+3. InvertShoulderTriggers=1.
+4. No editar los bindings UE3.
+
+Como se fuerza la deteccion PlayStation
+---------------------------------------
+gamecontrollerdb.txt en la carpeta del juego:
+    030000005e0400008e02000000000000,Xbox 360 Controller,type:ps4,a:b0,...
+    030000005e0400008e02000014010000,Xbox 360 Controller,type:ps4,a:b0,...
+
+El campo type:ps4 hace que SDL_GetGamepadType() devuelva PlayStation.
+
+Ademas se anadio al perfil del launcher:
+    SDL_GAMECONTROLLERTYPE=0x045e/0x028e=PS4
+    SDL_LOGGING=input=debug
+
+El parser del launcher antes rechazaba SDL_ porque solo admitia PW_, DXVK_,
+VKD3D_, MESA_, GALLIUM_, ZINK_, RADV_, VK_. Se anadio SDL_ a la lista y se
+subieron capacidades. Si se quita SDL_ de la lista, el juego da CE-348780 con
+reason=alice-direct-profile-invalid.
+
+Iconos
+------
+MadnessPatch tiene dos rutas:
+- MenuIcons: usa ControllerHelper::IsConnected(), que exige SDL conectado.
+  Si SDL no detecta mando, el menu de controles muestra iconos Xbox.
+- CalloutIcons: usa g_State.isUsingGamepad, que UE3 pone cuando hay mando.
+  Por eso algunas secciones in-game ya mostraban iconos PS incluso con SDL off.
+
+Con la ruta SDL correcta, ambos deben mostrar PS.
+
+Errores que se cometieron y no repetir
+--------------------------------------
+1. Mover ChangeShrinkingMode a XboxTypeS_LeftTrigger en AliceInput.ini y
+   DefaultInput.ini: el juego no recibia ese boton digital y dejo de encoger.
+2. Poner InvertShoulderTriggers=1 sin SDL PlayStation: no hacia nada.
+3. Desactivar UseSDLControllerInput para evitar doble inversion: arreglaba el
+   input via parche del launcher, pero rompia los iconos de menu.
+4. Anadir SDL_GAMECONTROLLERTYPE antes de permitir la familia SDL_: CE-348780.
+
+Estado final
+------------
+- pw_wine_display.c fue revertido: JkFlow entrega XInput estandar.
+- MadnessPatch hace la inversion.
+- L2 encoge confirmado en una sesion.
+- Queda validar con el ultimo pkg aaoff que la deteccion PlayStation persiste
+  tras reinicios y que los iconos del menu pasan a PS.
+
+Si L2 vuelve a fallar
+---------------------
+1. Bajar deep.log y buscar debug_env con SDL_GAMECONTROLLERTYPE y SDL_LOGGING.
+2. Bajar wine.log y buscar logs de SDL con GUID/tipo.
+3. Verificar que gamecontrollerdb.txt sigue en Binaries/Win32.
+4. Verificar MadnessPatch.ini: UseSDLControllerInput=1, InvertShoulderTriggers=1.
+5. No tocar AliceInput.ini/DefaultInput.ini.

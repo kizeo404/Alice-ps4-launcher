@@ -1,0 +1,167 @@
+PRÓLOGO PARA LA IA QUE SIGUE CON EL PROYECTO VIEJO (alice-ps4)
+================================================================================
+Escrito el 12/12/2026 por orden del usuario. El proyecto NUEVO (from-zero,
+projects/alice-from-zero) ha sido BORRADO a propósito: código, builds y
+paquetes. Se sigue con el proyecto VIEJO (alice-ps4), que es el que tiene
+esta documentación (00-38) y el historial completo en logs/console/.
+
+Si solo puedes leer una cosa de cada sitio, lee en orden:
+  1. Este prólogo.
+  2. 01_RESUMEN_EJECUTIVO.txt y 13_ESTADO_ACTUAL_Y_PENDIENTE.txt (esta carpeta).
+  3. 38_DIAGNOSTICO_FREEZE.txt (freezes en checkpoints, PERF32-58: el frente
+     abierto del proyecto viejo) y 37_MADNESSPATCH_REACTIVACION.txt (qué pasó
+     la última vez que se activó MadnessPatch en serio).
+  4. ~/Descargas/alice-madnesspatch-ps4-contexto/00_LEEME_contexto.txt
+     (todo el experimento from-zero ya borrado: problema de carga infinita con
+     exe limpio, parches de dinput8 hechos por ingeniería inversa, tests y
+     roadmap para construir un dinput8 de MadnessPatch para PS4).
+
+DÓNDE ESTÁ CADA COSA (workspace, todo en el HDD de 1 TB, no llenar el SSD)
+--------------------------------------------------------------------------------
+Raíz:           ~/alice
+Proyecto viejo: projects/alice-ps4/
+  pkg-stage/      stage del paquete (eboot.bin, sce_module/, sce_sys/, win/,
+                  seed245/, alice-files/) — de aquí sale el .pkg
+  config/         MadnessPatch.ini (wholesale viejo) + AliceEngine.ps4.ini
+  profile-seed*/  semillas de perfil/config (jugadas, con saves de plantilla)
+  scripts/        apply-madnesspatch.sh, prepare-pkg-stage.sh,
+                  build-alice-pkg.sh (ver "CÓMO ARMAR BUILDS" abajo)
+  files.tsv, alice-ps4.gp4   generados por build-alice-pkg.sh
+Árbol bench:    build/alice-title/native298-package277/
+                  prospero/native/wine64_main.c  <- host del título con las
+                  funciones alice_force_video / alice_force_ue3_tweaks /
+                  alice_force_dxvk_conf / alice_apply_fps_limit (fuerzan
+                  INIs y dxvk.conf en cada arranque; leerlas antes de tocar
+                  configuración: son la "config efectiva" real del proyecto)
+                  OJO: es árbol de build compartido; no editarlo como si
+                  fuera fuente de trabajo sin copia/parche controlado.
+Repos:          repos/MadnessPatch      (fuente MadnessPatch, tag 4.0.7;
+                                         .sln MSVC, safetyhook vendored)
+                repos/MadnessPatch-build NO existe ahora mismo: el script
+                                         apply-madnesspatch.sh espera ahí el
+                                         dinput8.dll construido (o la env
+                                         MADNESSPATCH_DLL apuntando a otro).
+Runtime:        runtime/Jk4Speed-1.11-gp4/jk4speed-files/
+                  dinput8.dll (real Windows, 8.834.752 B, proxy histórico)
+                  d3d9.dll (cliente DXVK de JkFlow/Jk4Speed)
+Juego PC:       "Alice Madness Returns FULL GAME PC/Game/Alice2/Binaries/Win32/"
+                  AliceMadnessReturns.exe FIRMADO Steam (sha 45431c08...,
+                  17.197.944 B, entry en stub DRM .textidx RVA 0x1189470)
+                build/alice-pc-working/ y build/elamigos-install/ tienen
+                  copias del mismo firmado.
+Logs:           logs/console/<experimento>/ (decenas de carpetas; deep.log y
+                  session-*.log por sesión). Las carpetas fz* (fz15-ok,
+                  fz17-ce34878, fz18-ce34878, fz19-ce34878, fz20-loading,
+                  fz21-ce34878...) son del experimento from-zero ya borrado;
+                  se conservan como evidencia, no son del proyecto viejo.
+Contexto extra: ~/Descargas/alice-madnesspatch-ps4-contexto/
+                  00_LEEME_contexto.txt + AliceMadnessReturns.exe LIMPIO
+                  AESYLUM (sha 8fcf2981..., 17.190.912 B, entry 0xC21EFF) +
+                  dinput8.fz20.dll (parche IAT sin marcadores, 4278f722...) +
+                  dinput8.fz23.dll (versión diagnóstica mk0/mk1/mk3/mk4,
+                  ab444376...) + dinput8.4.0.7.orig.dll (oficial, 09d61977...)
+                  + los dos MadnessPatch.ini + logs clave. Úsalo si el frente
+                  vuelve al tema MadnessPatch/installer IAT.
+Consola (PS4):  FTP anonymous en <console-ip>:2121 (la IP rota por DHCP:
+                probar también .106/.107/.102/.100). GoldHEN.
+                /data/pkg/            paquetes .pkg instalables (máx ~3;
+                                      numeración creciente aliceNtest /
+                                      nombres del proyecto viejo)
+                /data/Alice/Game/Alice2/Binaries/Win32/   juego instalado
+                /data/Alice/System/logs/session-*.log     logs PW por sesión
+                /data/Alice/Saves/My Games/Alice Madness Returns/
+                  AliceGame/Config/   INIs efectivos del UE3 en consola
+
+CÓMO ARMAR BUILDS (proyecto viejo)
+--------------------------------------------------------------------------------
+Todo el trabajo en $ALICE_ROOT = ~/alice (scripts/env.sh
+fija TMPDIR/cache/build en el HDD; no usar /tmp del SSD para artefactos).
+1) (Solo si cambia el DLL de MadnessPatch) Aplicar artefactos a una copia
+   del juego PC:
+     MADNESSPATCH_DLL=/ruta/al/dinput8.dll \
+       projects/alice-ps4/scripts/apply-madnesspatch.sh <copia-del-juego-PC>
+   Copia el DLL + projects/alice-ps4/config/MadnessPatch.ini a Win32 y el
+   d3d9.dll de DXVK de Jk4Speed. Sin MADNESSPATCH_DLL busca por defecto en
+   repos/MadnessPatch-build/dinput8.dll (hoy ausente: construirlo con MSVC
+   o apuntar a uno de los DLL de la carpeta de Descargas de arriba).
+2) Preparar el stage desde un build de título ya compilado:
+     projects/alice-ps4/scripts/prepare-pkg-stage.sh <build-del-titulo>
+   Copia eboot.bin, sce_module/, win/, seed245/ (si existe) y alice-files/
+   (si existe) a projects/alice-ps4/pkg-stage/. El build del título sale del
+   árbol bench de arriba (native298-package277) con sus scripts históricos;
+   el detalle completo está en 04_BUILDS_Y_SCRIPTS.txt y 11_SCRIPTS_COMPLETOS.txt
+   de esta carpeta (incl. los scripts del host/perfiles; no reinventarlos).
+3) Empaquetar:
+     projects/alice-ps4/scripts/build-alice-pkg.sh
+   Genera alice-ps4.gp4 + files.tsv con scripts/make_gp4.py, construye el
+   .pkg con PkgTool.Core (env ORBIS_SDK/PKGTOOL de scripts/env.sh) en
+   $ALICE_ROOT/out/ y lo valida. ALICE_PKG_GAME=1 incluiría el juego PC en
+   el paquete (por defecto 0: el juego vive en la consola y el paquete solo
+   lleva título/runtime).
+4) Subir e instalar: FTP STOR del .pkg a /data/pkg/ en la consola,
+   verificar tamaño remoto == local, borrar paquetes viejos para no pasar
+   de ~3 en /data/pkg, instalar desde la consola y lanzar.
+Notas: el nombre de paquete sigue el patrón IV0000-ALIC00001_00-...; los
+pines SHA de artefactos y las recetas exactas (env por perfil, winedebug,
+sync) están en los docs 04/05/11/24/34-36. El parser de perfiles del bench
+actual admite máx. 5 env en el perfil (ver comentario en el host viejo);
+el resto de la familia DXVK_PS4_NATIVE viaja en jk4speed-dev.ini junto al
+exe, que es lo que lee el cliente DXVK nativo.
+
+ESTADO DEL PROYECTO VIEJO (resumen honesto)
+--------------------------------------------------------------------------------
+- El juego arranca, llega a menú y Nueva partida CARGA (históricamente, en
+  este host; hay sesiones con gameplay y saves/checkpoints escritos).
+- Frente abierto 1 (doc38): freezes en checkpoints/transiciones ya en
+  partida, con varias firmas (giro de CPU y espera perdida). PERF32-58
+  probaron parches de hash desde el título y afinidades; ver doc38 antes de
+  tocar nada de esto otra vez.
+- Frente abierto 2 (doc37): con MadnessPatch activo del todo hubo un CE a
+  t=15 por escritura a la página RO del hueco .textidx/CONST del exe
+  (ruta Nx de vértices); el arreglo honesto apuntado fue el loader de Wine.
+- MadnessPatch en el viejo: funcionó lo bastante para dejar bytes del hash
+  parcheados verificados en el exe (doc38 DIAG8), con exe firmado y proxy
+  real de Jk4Speed en su época (docs 28/30/37). No asumir que cualquier
+  combinación exe/DLL/INI reproduce aquello sin el host y el entorno viejos.
+
+LO QUE PASÓ EN EL EXPERIMENTO FROM-ZERO (ya borrado; no repetir a ciegas)
+--------------------------------------------------------------------------------
+- Con exe LIMPIO AESYLUM y un host mínimo nuevo, Nueva partida no cargaba
+  nunca (determinista): el hilo principal/render del loading seguía vivo
+  mientras los hilos de streaming morían en un AV (objeto envoltorio a cero
+  en FUN_004a4b20, con marcadores) y wow64 entraba en tormenta de faults
+  con direcciones negativas. Detalle completo en el 00_LEEME de Descargas.
+- Conclusión de una IA externa que leyó ese contexto: hay DOS fallos
+  encadenados. (1) El del juego: un worker destruye un objeto vacío en
+  FUN_004a4b20 (this+4 y this+8 a cero). (2) El de la plataforma: tras ese
+  AV, el despachador de excepciones de wow64 construye el marco con ESP=0
+  (las direcciones de la tormenta, 0-0x4bc y 0-0x340, cuadran con un
+  CONTEXT de 32 bits), así que ni UE3 ni el CrashHandler de MadnessPatch
+  reciben nunca la excepción y no hay crash_*.txt. Es inferencia de los
+  números, no observación directa: falta volcar la pila en el primer AV
+  (PW_EXCEPTION_REGS no incluye esp; el ctxrsp válido está en la línea
+  PW_EXCEPTION_SETUP) parcheando el logging del título/Wine.
+- OJO: MadnessPatch no es la causa raíz (también fallaba con el DLL
+  original sin Init). ONETHREAD existe como switch UTF-16 en el exe, pero
+  ese análisis solo lo vio poniendo a cero una global de zonas de render:
+  no confirmado que pare los workers. WINE_PS5_SYNC_SHARED: el doc33 de
+  esta carpeta midió freezes por lost-wakeup con el backend compartido
+  ENCENDIDO y lo fijó a 0; en el from-zero también iba a 0 vía setenv del
+  host y aun así fallaba distinto (tormenta, no espera perdida).
+- El exe firmado en el host nuevo moría al entrar sin excepción (stub DRM,
+  images=52): no volver a esa vía sin replicar el entorno del host viejo.
+
+SI SE RETOMA EL PROBLEMA DE CARGA, PRIMEROS PASOS SENSATOS
+--------------------------------------------------------------------------------
+1. No tocar configuración a ciegas: una variable por prueba, log leído antes
+   de la siguiente (checklist del doc09 de esta carpeta).
+2. Lo más informativo que falta: pila del primer AV (quién llama a
+   FUN_004a4b20 con el objeto vacío) — requiere logging nuevo en el título/
+   Wine (volcar dwords desde ctxrsp + [ebp+4] + bytes del objeto), no sirve
+   el VEH de MadnessPatch mientras el despachador entregue ESP=0.
+3. Si se quiere un dinput8 de MadnessPatch para PS4 desde fuente: roadmap
+   completo (IAT en vez de hook inline, detour manual de Localize,
+   toolchain MSVC/clang-cl, validación en PC primero) en el 00_LEEME_contexto
+   de la carpeta de Descargas citada arriba, junto al exe limpio y los DLLs.
+
+FIN DEL PRÓLOGO. El resto de esta carpeta (00_INDICE en adelante) manda.

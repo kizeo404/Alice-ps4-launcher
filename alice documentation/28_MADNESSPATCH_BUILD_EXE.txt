@@ -1,0 +1,134 @@
+MADNESSPATCH NO APLICABA NADA: EXE SIN TIMESTAMP SOPORTADO — 08/12/2026
+======================================================================
+
+SINTOMA
+-------
+Subtitulos pequenos, iconos Xbox en controles y fallos propios de un patch
+desactivado, pese a que dinput8.dll estaba cargado y el ini era correcto.
+
+CAUSA RAIZ (codigo de Wemino/MadnessPatch, tag 4.0.7)
+-----------------------------------------------------
+DllMain lee el TimeDateStamp del PE del exe:
+
+    0x4D9DA4C5  -> CD version, rechazado
+    0x4DC8887C  -> Steam
+    0x4DC89913  -> EA
+    0x4DAC7482  -> Current (Steam/EA App)
+    cualquier otro -> MessageBox "This .exe is not supported." y return FALSE
+
+Sin build reconocido no se llama a Addresses::SetBuild(): g_build queda
+Unknown, GetAddress() devuelve 0 y TODOS los fixes por direccion callan:
+FontScaling, AtomicSaves, FixHighFPS*, ImprovedTextureStreaming, etc.
+Ademas ApplyScriptPatches() no obtiene GNatives, no instala ningun site y
+nuestros dos parcheos de iconos (callouts y menus) nunca llegan a ejecutarse.
+
+El exe de la consola tenia timestamp 0x0007014C, procedente del repack, es
+decir, no soportado. Su entrypoint 0x01021EFF coincide exactamente con el
+valor Steam que espera el codigo de 4.0.7: el juego es Steam, solo estaba
+cambiado el campo de fecha del PE.
+
+CAMBIO APLICADO
+---------------
+4 bytes en el offset 0x14C del exe:
+
+    4c 01 07 00  (0x0007014C)  ->  7c 88 c8 4d  (0x4DC8887C = Steam)
+
+Nada mas. Entrypoint y demas campos intactos.
+Exe local: out/AliceMadnessReturns-timestamp-steam.exe
+sha256 7d8c68a0e9058c495d03caf530e240aefc94be62b5728a094f46846250ab39be
+Subido y verificado en
+/data/Alice/Game/Alice2/Binaries/Win32/AliceMadnessReturns.exe
+(17190912 bytes, MATCH, timestamp remoto 0x4DC8887C).
+Backup: logs/console/exe-timestamp-fix/AliceMadnessReturns.exe.before-timestamp
+En la consola siguen intactos AliceMadnessReturns.exe.pre-aesylum y
+AliceMadnessReturns.AESYLUM.exe.
+
+El launcher solo registra "game check state=3" (hash distinto del esperado)
+y continua; no bloquea el arranque.
+
+EFECTO ESPERADO TRAS REINICIAR
+-----------------------------
+- Subtitulos escalados a 1080p (FontScaling=1, FontScalingFactor=1.0).
+- Iconos PS3 en callouts y menus: nuestros dos parcheos del DLL ya se usan.
+- FixHighFPS*, CrashFixes, FixSlowLoading, AtomicSaves=0 activos de verdad.
+- F2 abre la consola de desarrollo del patch.
+
+Como los fixes de alta frecuencia y de carga empiezan a aplicarse, esto
+tambien puede afectar al congelamiento. Probar 1080p 10 min antes de tocar
+mas configuracion.
+
+CONFIG DEJADA COMO DOCUMENTADA
+------------------------------
+Como el patch no aplicaba nada, el A/B anterior de AtomicSaves=0 no tenia
+efecto real. Se restauro AtomicSaves=1 (estado doc 19) para que la unica
+variable nueva sea el timestamp. Ini remoto: 10155 bytes, sha d7bfd1bfbdee3294.
+
+REVERSION
+---------
+Subir el backup; o copiar AliceMadnessReturns.exe.pre-aesylum sobre el exe.
+
+REVERSION TRAS CE-34878 (08/12/2026)
+-------------------------------------
+Al lanzar con el timestamp parcheo dio CE-34878. Log directo:
+    D 7.690372 WINE wine: cannot run "Z:\data\Alice\Game\Alice2\Binaries\
+      Win32\AliceMadnessReturns.exe" in this process: status c000007b
+c000007b = STATUS_INVALID_IMAGE_FORMAT. El juego murio a los 7,7 s, antes de
+que DXVK tocara su log (d3d9.log seguia con MDTM 02:49:48).
+
+Causa probable: con el timestamp reconocido, DllMain ya no returna FALSE y
+llama a SystemHelper::LoadProxyLibrary(). Busca <game dir>\dinput8_hook.dll
+(no existe) y cae al fallback C:\windows\system32\dinput8.dll; con
+WINEDLLOVERRIDES=dinput8=n ese builtin falla como imagen invalida.
+
+Exe restaurado desde logs/console/exe-timestamp-fix/...
+    17190912 bytes, sha 8fcf298127ab5065..., timestamp 0x0007014C
+Verificado en la consola (MATCH). El juego vuelve a arrancar como antes.
+
+Para reintentar el timestamp hace falta primero dejar un dinput8_hook.dll
+real en Binaries/Win32 (copia nativa de dinput8) y probar. No se hizo: se
+revirtio para dejar la consola usable.
+
+INTENTO 2: override dinput8=n,b (08/12/2026)
+--------------------------------------------
+Para que el fallback de LoadProxyLibrary() pueda cargar el dinput8 builtin
+de system32 sin dar c000007b, se cambio en el perfil del launcher:
+    dll_overrides = d3d9=n,dinput8=n   ->   d3d9=n,dinput8=n,b
+Es la forma estandar en Wine/Proton: nativo primero (el de MadnessPatch del
+directorio del juego) y builtin como respaldo.
+
+PRX sha256 215d44bf162d126ee4792ef6bba93856c31df935c676aa7f3b1502d13930fbe9
+Pkg desplegado: IV0000-ALIC00001_00-ALIC000010000000-dinputnb.pkg
+Quedan cspc, dinputnb, stockstream.
+
+Se volvio a poner el timestamp Steam en el exe (4 bytes en 0x14C):
+    7d8c68a0e9058c495d03caf530e240aefc94be62b5728a094f46846250ab39be
+Verificado en la consola con ts=0x4DC8887C.
+
+HAY QUE INSTALAR dinputnb.pkg ANTES DE LANZAR. Si vuelve a dar CE-34878,
+revertir el exe con logs/console/exe-timestamp-fix/... y seguir con
+stockstream.pkg. Backup del exe sin timestamp tambien en .pre-aesylum.
+
+INTENTO 2 FALLO (08/12/2026)
+----------------------------
+Con dinputnb.pkg instalado el log confirma
+    dll_overrides=d3d9=n,dinput8=n,b
+y aun asi:
+    D 12.120305 WINE wine: cannot run "...\AliceMadnessReturns.exe"
+      in this process: status c000007b
+Mismo error que con dinput8=n. El override no era la causa: al forzar que
+MadnessPatch inicialice, algo de su cadena de hooks/proxy revienta en Wine.
+
+CONCLUSION
+----------
+MadnessPatch NO se puede activar con este exe bajo Wine. Dos intentos, mismo
+c000007b. El exe del port es un repack con timestamp no soportado (0x7014C);
+falsificar el timestamp hace que el patch arranque y rompa el proceso.
+Se revirtio el exe por segunda vez:
+    8fcf298127ab5065... ts=0x0007014C, verificado MATCH en la consola.
+
+No volver a tocar el timestamp. Tampoco pedir F2 como prueba: en PS4 no hay
+teclado; esa comprobacion era invalida.
+
+Los fixes del patch (subtitulos, iconos, high-FPS) no estan disponibles.
+Cualquier arreglo de esos puntos tiene que hacerse parcheando el juego
+directamente o por config del motor, sin MadnessPatch.

@@ -1,0 +1,1644 @@
+================================================================================
+ARCHIVO: ~/alice/projects/alice-ps4/config/MadnessPatch.ini
+================================================================================
+[Fixes]
+; Prevents hair physics simulation instability at high framerates
+; 0 = Disabled, 1 = Enabled
+FixHighFPSHairPhysics = 1
+
+; Prevents cloth physics simulation instability at high framerates
+; 0 = Disabled, 1 = Enabled
+FixHighFPSClothPhysics = 1
+
+; Fixes pepper grinder projectile hitboxes being inconsistent at high FPS
+; 0 = Disabled, 1 = Enabled
+FixHighFPSProjectileCollisionCheck = 1
+
+; Fixes PhysX simulation at high framerates
+; 0 = Disabled, 1 = Enabled
+FixHighFPSPhysX = 1
+
+; Makes the movement of Alice and the enemies (walking, jumping, sliding, floating, mushrooms, steam vents) behave exactly as at 30 FPS at any framerate
+; 0 = Disabled, 1 = Enabled
+FixHighFPSMovementsPhysics = 1
+
+; Makes the camera (turning speed and its speed-up, camera magnets, automatic camera, camera blends, the shrinking camera, the lock-on aim, mouse smoothing) behave exactly as at 30 FPS at any framerate
+; 0 = Disabled, 1 = Enabled
+FixHighFPSCamera = 1
+
+; Keeps loading screens up as long as at 30 FPS, instead of revealing the level while it is still settling (Alice spawning, objects falling into place)
+; 0 = Disabled, 1 = Enabled
+FixHighFPSLoading = 1
+
+; Enables a collection of fixes for known crashes and infinite loading screens
+; 0 = Disabled, 1 = Enabled
+CrashFixes = 1
+
+; Resolves input binding issues for certain keys that may not respond correctly
+; 0 = Disabled, 1 = Enabled
+FixInputBinding = 1
+
+; Enables proper window management support (ALT+F4, alt-tabbing)
+; 0 = Disabled, 1 = Enabled
+FixWindowHandling = 1
+
+; Stops keys from getting stuck after loading screens, streaming hitches and movies
+; 0 = Disabled, 1 = Enabled
+FixStuckKeys = 1
+
+; Restores area music that fails to start when spawning past its trigger
+; 0 = Disabled, 1 = Enabled
+FixMissingMusic = 1
+
+; Repairs mistakes left in several levels
+; 0 = Disabled, 1 = Enabled
+FixMapProperties = 1
+
+; Fixes the Chapter 1 Hatter elevator softlock where the pressure pad stops responding on a return visit, and repairs saves already affected by it
+; 0 = Disabled, 1 = Enabled
+FixHatterElevator = 1
+
+; Makes full screen fades reach true black instead of leaving the scene faintly visible
+; 0 = Disabled, 1 = Enabled
+FixFadeToBlack = 1
+
+; Stops the weapon from popping into Alice's hand on the first attack press in states where she can't attack
+; 0 = Disabled, 1 = Enabled
+FixWeaponSwitchFadeIn = 1
+
+; Fixes facial animation morphs piling up on characters while they are off screen
+; 0 = Disabled, 1 = Enabled
+FixMorphTargets = 1
+
+; Fixes characters keeping incorrect lighting after being moved by a cutscene
+; 0 = Disabled, 1 = Enabled
+FixCharacterLighting = 1
+
+; Fixes bright outlines around characters and level geometry in fogged areas when anti-aliasing (MSAA) is enabled
+; 0 = Disabled, 1 = Enabled
+FixMSAAFog = 1
+
+; Speeds up loading screens
+; 0 = Disabled, 1 = Enabled
+FixSlowLoading = 1
+
+; Removes the leaked HUD cursor sprite left by the first weapon-upgrade popup
+; 0 = Disabled, 1 = Enabled
+FixUpgradeCursorLeak = 1
+
+; Corrects the Chapter 6 Theatricals entries in Extra Content, which show the Chapter 3 titles
+; 0 = Disabled, 1 = Enabled
+FixTheatricalsTitles = 1
+
+; Fixes the Pinball Cannon button prompt for PC
+; 0 = Disabled, 1 = Enabled
+FixPinballCannonPrompt = 1
+
+; Fixes gameplay bugs in the game's scripts
+; 0 = Disabled, 1 = Enabled
+ScriptFixes = 1
+
+; Prevents save-file corruption and keeps a backup (.bak) of your save
+; 0 = Disabled, 1 = Enabled
+AtomicSaves = 1
+
+; Caps the engine's background worker thread pool
+; -1 = Disabled
+MaxPoolThreads = 4
+
+; Replaces the game's XAudio 2.6 audio engine with XAudio 2.9 at runtime
+; Uses the system XAudio 2.9 on Windows 10/11, on Windows 7/8 place
+; xaudio2_9redist.dll next to the game. Falls back to the original
+; XAudio 2.6 automatically when 2.9 is not available.
+; 0 = Disabled, 1 = Enabled
+UpgradeToXAudio29 = 0
+
+[General]
+; Unlocks Complete Edition DLC content
+; 0 = Disabled, 1 = Enabled
+UnlockCompleteEditionDLC = 1
+
+; Show achievement progress and unlock notifications in-game (press AchievementOverlayKey to open the list)
+; 0 = Disabled, 1 = Enabled
+AchievementSupport = 1
+
+; Key that opens the achievement list, as a decimal Windows virtual-key code
+; 36 = HOME, Full list: https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes
+AchievementOverlayKey = 36
+
+; Show the profile creation/selection screen at startup
+; 0 = Disabled (skip straight to the menu), 1 = Enabled
+ShowProfileCreation = 0
+
+; Displays a warning prompt if American McGee's Alice (Alice1) is not found in the expected installation directory when attempting to launch it
+; 0 = Disabled, 1 = Enabled
+WarnAlice1InstallFolder = 1
+
+; Removes the American McGee's Alice (Alice1) entry from the in-game menus when it is not installed
+; 0 = Disabled, 1 = Enabled
+HideAlice1WhenMissing = 1
+
+; Enable the in-game developer console, bound to the F2 key
+; 0 = Disabled, 1 = Enabled
+EnableConsole = 1
+
+; Installs a crash handler to generate detailed crash logs (crash_YYYYMMDD.txt)
+; Helpful for diagnosing game instability
+; 0 = Disabled, 1 = Enabled
+EnableCrashHandler = 1
+
+; Skip EA logo intro video on game launch
+; 0 = Disabled, 1 = Enabled
+SkipEAIntro = 1
+
+; Skip Spicy Horse logo intro video on game launch
+; 0 = Disabled, 1 = Enabled
+SkipSHIntro = 1
+
+; Skip Unreal Engine logo intro video on game launch
+; 0 = Disabled, 1 = Enabled
+SkipUEIntro = 1
+
+; Forces the game to run in a specific language
+; 0 = English, 1 = French, 2 = German, 3 = Italian, 4 = Spanish, 5 = Japanese
+; -1 = Disabled
+ForceLanguage = 4
+
+; Load .asi plugins from a "plugins" folder next to the game
+; 0 = Disabled, 1 = Enabled
+LoadASIPlugins = 0
+
+[Modding]
+; Write the game's assets into an "archive_dump" folder as they are loaded
+; 0 = Disabled, 1 = Enabled
+DumpArchiveAssets = 0
+
+; Replace assets with loose files from "mods\<mod name>", laid out like the dump
+; Note: Materials are not replaced from .bin, they only work inside their own package
+; 0 = Disabled, 1 = Enabled
+LoadModFiles = 1
+
+[Display]
+; Enables subtitle font scaling for resolutions above 720p
+; Automatically adjusts subtitle size for high-resolution displays
+; 0 = Disabled, 1 = Enabled
+FontScaling = 1
+
+; Manual subtitle font size multiplier
+FontScalingFactor = 1.0
+
+; Automatically detects and sets optimal screen resolution on first start
+; 0 = Disabled, 1 = Enabled
+AutoResolution = 0
+
+; Forces the game to run in windowed mode instead of fullscreen
+; 0 = Disabled, 1 = Enabled
+UseWindowed = 0
+
+; Runs the game as a borderless fullscreen window at the monitor's resolution
+; 0 = Disabled, 1 = Enabled
+BorderlessFullscreen = 0
+
+[Input]
+; Override XInput with SDL controller handling
+; 0 = Disabled, 1 = Enabled
+UseSDLControllerInput = 1
+
+; Replace keyboard/mouse button prompts with controller button icons (only when a controller is connected)
+; 0 = Disabled, 1 = Enabled
+EnableControllerIcons = 1
+
+; Keep the mouse cursor usable in the menus while a controller is connected
+; 0 = Disabled, 1 = Enabled
+RestoreMenuMouseCursor = 1
+
+; Switch to using PS3 controller icons instead of Xbox controller icons
+; 0 = Auto-Detect, 1 = Xbox 360 icons, 2 = PS3 icons
+UsePS3ControllerIcons = 2
+
+; Disables mouse acceleration for consistent 1:1 mouse movement
+; 0 = Disabled, 1 = Enabled
+DisableMouseAcceleration = 1
+
+; Disables analog stick acceleration on controllers
+; 0 = Disabled, 1 = Enabled
+DisableControllerAcceleration = 1
+
+; Enable Touchpad mouse emulation
+; 0 = Disabled, 1 = Enabled
+TouchpadEnabled = 1
+
+; Swap A/B and X/Y button mappings for Nintendo controllers
+; 0 = Disabled, 1 = Enabled
+InvertABXYButtons = 1
+
+; Use the intended binding for Playstation controllers
+; 0 = Disabled, 1 = Enabled
+InvertShoulderTriggers = 1
+
+; Disables mouse smoothing for more responsive and immediate input
+; 0 = Disabled, 1 = Enabled
+DisableMouseSmoothing = 0
+
+; Changes in-game cutscene skip key from Space to Enter
+; Require 'FixInputBinding' to be enabled
+; 0 = Disabled, 1 = Enabled
+SkipCutscenesWithEnter = 1
+
+[Graphics]
+; Sets custom framerate limit
+; 0 = No limit (uses game default)
+; Recommended maximum: 120 FPS to avoid issues
+MaxFPS = 30
+
+; Forces highest texture resolution at all times to eliminate pop-in artifacts
+; May increase VRAM usage and impact performance on systems with limited memory
+; 0 = Disabled, 1 = Enabled
+ForceHighResTextures = 0
+
+; Improves texture streaming system to reduce visible texture pop-in
+; 0 = Disabled, 1 = Enabled
+ImprovedTextureStreaming = 1
+
+; Disables background level streaming during gameplay to prevent stuttering
+; Will increase loading times
+; 0 = Disabled, 1 = Enabled
+DisableBackgroundLevelStreaming = 1
+
+; Adjusts viewport and field of view calculations for ultrawide aspect ratios
+; 0 = Disabled, 1 = Enabled
+FixAspectRatio = 1
+
+; Blends textures smoothly between their levels of detail
+; 0 = Disabled, 1 = Enabled
+TrilinearFiltering = 1
+
+; Sharper and cleaner Bink videos
+; 0 = Disabled, 1 = Enabled
+ImprovedBinkVideo = 1
+
+; Sets the anti-aliasing (MSAA) level instead of the in-game option, which only switches between off and 4x
+; Falls back to the highest level below it that the GPU supports
+; 0 = Off, 2 = 2x, 4 = 4x, 8 = 8x, 16 = 16x
+; -1 = Disabled (uses the in-game option)
+ForceMSAA = 0
+
+; Renders the 3D scene at a multiple of the screen resolution and averages it back down (supersampling anti-aliasing)
+; Very demanding on the GPU, MSAA can usually be turned off when using it
+; 1.0 = Disabled, up to 4.0
+SSAAScale = 1.0
+
+; Automatically adjusts PhysX GPU heap and mesh cache sizes based on available VRAM
+; 0 = Disabled, 1 = Enabled
+AdaptivePhysXMemory = 0
+
+; ============================================================================
+; UPDATES
+; Check for the latest version or view source code at:
+; https://github.com/Wemino/MadnessPatch
+; ============================================================================
+================================================================================
+ARCHIVO: ~/alice/projects/alice-ps4/config/AliceEngine.ps4.ini
+================================================================================
+; Candidate PS4/Wine overrides for Alice: Madness Returns.
+; Apply on top of AliceEngine.ini in the Wine prefix; verify on PS4 before using.
+; MadnessPatch also forces MaxFPS=30 in MadnessPatch.ini.
+
+[SystemSettings]
+ResX=1920
+ResY=1080
+Fullscreen=True
+UseVsync=True
+MinSmoothedFrameRate=22.000000
+MaxSmoothedFrameRate=30.000000
+PhysXLevel=0
+PhysXGpuHeapSize=0
+PhysXMeshCacheSize=0
+AudioDeviceClass=XAudio2.XAudio2Device
+
+[XAudio2.XAudio2Device]
+; Keep WinePS4/JkFlow WASAPI path; do not require Windows XAudio2.9.
+
+[FullScreenMovie]
+; Bink videos are read from Game/Alice2/AliceGame/Movies.
+
+================================================================================
+ARCHIVO: ~/alice/projects/alice-ps4/profile-seed/Config/AliceEngine.ini
+================================================================================
+[URL]
+Protocol=unreal
+Name=Player
+Map=AliceEntry.umap
+LocalMap=AliceEntry.umap
+TransitionMap=AliceEntry.umap
+MapExt=umap
+EXEName=AliceGame.exe
+DebugEXEName=DEBUG-AliceGame.exe
+SaveExt=usa
+Port=7777
+GameName=American McGee's Alice 2
+GameNameShort=Alice2
+
+[Engine.Engine]
+NetworkDevice=IpDrv.TcpNetDriver
+ConsoleClassName=Engine.Console
+GameViewportClientClassName=GFxUI.GFxGameViewportClient
+LocalPlayerClassName=Engine.LocalPlayer
+DataStoreClientClassName=Engine.DataStoreClient
+StorageDeviceManagerClassName=Engine.StorageDeviceManager
+Language=INT
+bAllowMatureLanguage=FALSE
+GameEngine=AliceGame.AliceGameEngine
+EditorEngine=UnrealEd.EditorEngine
+UnrealEdEngine=UnrealEd.UnrealEdEngine
+Client=WinDrv.WindowsClient
+Render=Render.Render
+Input=Engine.Input
+Canvas=Engine.Canvas
+TinyFontName=EngineFonts.TinyFont
+SmallFontName=EngineFonts.SmallFont
+MediumFontName=EngineFonts.SmallFont
+LargeFontName=EngineFonts.SmallFont
+SubtitleFontName=WarfareFonts.Fonts.WarfareFonts_Chrom20
+WireframeMaterialName=EngineDebugMaterials.WireframeMaterial
+DefaultMaterialName=EngineMaterials.DefaultMaterial
+DefaultDecalMaterialName=EngineMaterials.DefaultDecalMaterial
+DefaultTextureName=EngineMaterials.DefaultDiffuse
+EmissiveTexturedMaterialName=EngineMaterials.EmissiveTexturedMaterial
+GeomMaterialName=EngineDebugMaterials.GeomMaterial
+DefaultFogVolumeMaterialName=EngineMaterials.FogVolumeMaterial
+TickMaterialName=EditorMaterials.Tick_Mat
+CrossMaterialName=EditorMaterials.Cross_Mat
+DefaultUICaretMaterialName=EngineMaterials.BlinkingCaret
+SceneCaptureReflectActorMaterialName=EngineMaterials.ScreenMaterial
+SceneCaptureCubeActorMaterialName=EngineMaterials.CubeMaterial
+ScreenDoorNoiseTextureName=EngineMaterials.ScreenDoorNoiseTexture
+RandomAngleTextureName=EngineMaterials.RandomAngles
+RandomNormalTextureName=EngineMaterials.RandomNormal2
+WeightMapPlaceholderTextureName=EngineMaterials.WeightMapPlaceholderTexture
+LightMapDensityTextureName=EngineMaterials.DefaultWhiteGrid
+LightMapDensityNormalName=EngineMaterials.DefaultNormal
+LevelColorationLitMaterialName=EngineDebugMaterials.LevelColorationLitMaterial
+LevelColorationUnlitMaterialName=EngineDebugMaterials.LevelColorationUnlitMaterial
+LightingTexelDensityName=EngineDebugMaterials.MAT_LevelColorationLitLightmapUVs
+ShadedLevelColorationUnlitMaterialName=EngineDebugMaterials.ShadedLevelColorationUnlitMaterial
+ShadedLevelColorationLitMaterialName=EngineDebugMaterials.ShadedLevelColorationLitMaterial
+RemoveSurfaceMaterialName=EngineMaterials.RemoveSurfaceMaterial
+VertexColorMaterialName=EngineDebugMaterials.VertexColorMaterial
+VertexColorViewModeMaterialName_ColorOnly=EngineDebugMaterials.VertexColorViewMode_ColorOnly
+VertexColorViewModeMaterialName_AlphaAsColor=EngineDebugMaterials.VertexColorViewMode_AlphaAsColor
+VertexColorViewModeMaterialName_RedOnly=EngineDebugMaterials.VertexColorViewMode_RedOnly
+VertexColorViewModeMaterialName_GreenOnly=EngineDebugMaterials.VertexColorViewMode_GreenOnly
+VertexColorViewModeMaterialName_BlueOnly=EngineDebugMaterials.VertexColorViewMode_BlueOnly
+HeatmapMaterialName=EngineDebugMaterials.HeatmapMaterial
+BoneWeightMaterialName=EngineDebugMaterials.BoneWeightMaterial
+TangentColorMaterialName=EngineDebugMaterials.TangentColorMaterial
+EditorBrushMaterialName=EngineMaterials.EditorBrushMaterial
+DefaultPhysMaterialName=EngineMaterials.DefaultPhysicalMaterial
+TextureStreamingBoundsMaterialName=EditorMaterials.Utilities.TextureStreamingBounds_MATInst
+TerrainErrorMaterialName=EngineDebugMaterials.MaterialError_Mat
+ProcBuildingSimpleMaterialName=EngineBuildings.ProcBuildingSimpleMaterial
+BuildingQuadStaticMeshName=EngineBuildings.BuildingQuadMesh
+ProcBuildingLODColorTexelsPerWorldUnit=0.075
+ProcBuildingLODLightingTexelsPerWorldUnit=0.015
+MaxProcBuildingLODColorTextureSize=1024
+MaxProcBuildingLODLightingTextureSize=256
+UseProcBuildingLODTextureCropping=True
+ForcePowerOfTwoProcBuildingLODTextures=True
+bCombineSimilarMappings=True
+MaxRMSDForCombiningMappings=10.0
+TerrainMaterialMaxTextureCount=16
+TerrainTessellationCheckCount=6
+TerrainTessellationCheckBorder=2.0
+TerrainTessellationCheckDistance=4096.0
+BeginUPTryCount=200000
+bStaticDecalsEnabled=True
+bDynamicDecalsEnabled=True
+bForceStaticTerrain=False
+LightingOnlyBrightness=(R=0.5,G=0.5,B=0.5,A=1.0)
+LightComplexityColors=(R=0,G=0,B=0,A=1)
+LightComplexityColors=(R=0,G=255,B=0,A=1)
+LightComplexityColors=(R=63,G=191,B=0,A=1)
+LightComplexityColors=(R=127,G=127,B=0,A=1)
+LightComplexityColors=(R=191,G=63,B=0,A=1)
+LightComplexityColors=(R=255,G=0,B=0,A=1)
+ShaderComplexityColors=(R=0.0,G=1.0,B=0.127,A=1.0)
+ShaderComplexityColors=(R=0.0,G=1.0,B=0.0,A=1.0)
+ShaderComplexityColors=(R=0.046,G=0.52,B=0.0,A=1.0)
+ShaderComplexityColors=(R=0.215,G=0.215,B=0.0,A=1.0)
+ShaderComplexityColors=(R=0.52,G=0.046,B=0.0,A=1.0)
+ShaderComplexityColors=(R=0.7,G=0.0,B=0.0,A=1.0)
+ShaderComplexityColors=(R=1.0,G=0.0,B=0.0,A=1.0)
+ShaderComplexityColors=(R=1.0,G=0.0,B=0.5,A=1.0)
+ShaderComplexityColors=(R=1.0,G=0.9,B=0.9,A=1.0)
+MaxPixelShaderAdditiveComplexityCount=900
+TimeBetweenPurgingPendingKillObjects=60
+bUseTextureStreaming=True
+bUseBackgroundLevelStreaming=True
+bSubtitlesEnabled=True
+bSubtitlesForcedOff=FALSE
+ScoutClassName=Engine.Scout
+DefaultPostProcessName=PostProcesses.PostProcess_Default
+DefaultUIScenePostProcessName=EngineMaterials.DefaultUIPostProcess
+ThumbnailSkeletalMeshPostProcessName=EngineMaterials.DefaultThumbnailPostProcess
+ThumbnailParticleSystemPostProcessName=EngineMaterials.DefaultThumbnailPostProcess
+ThumbnailMaterialPostProcessName=EngineMaterials.DefaultThumbnailPostProcess
+DefaultSoundName=EngineSounds.WhiteNoise
+bOnScreenKismetWarnings=TRUE
+bEnableKismetLogging=FALSE
+; If setting bAllowDebugViewmodesOnConsoles=TRUE, must also add EngineDebugMaterials to the StartupPackages for console platforms
+bAllowDebugViewmodesOnConsoles=FALSE
+AllowTargetingSM2=FALSE
+CameraRotationThreshold=45.0
+CameraTranslationThreshold=10000
+PrimitiveProbablyVisibleTime=8.0
+PercentUnoccludedRequeries=0.125
+MaxOcclusionPixelsFraction=0.001
+MinTextureDensity=0.0
+IdealTextureDensity=13.0
+MaxTextureDensity=55.0
+MinLightMapDensity=0.0
+IdealLightMapDensity=1.0
+MaxLightMapDensity=3.0
+RenderLightMapDensityGrayscaleScale=1.0
+RenderLightMapDensityColorScale=1.0
+bRenderLightMapDensityGrayscale=true
+LightMapDensityVertexMappedColor=(R=0.65,G=0.65,B=0.25,A=1.0)
+LightMapDensitySelectedColor=(R=1.0,G=0.2,B=1.0,A=1.0)
+PhysXLevel=0
+DemoRecordingDevice=Engine.DemoRecDriver
+bPauseOnLossOfFocus=FALSE
+MaxFluidNumVerts=1048576
+FluidSimulationTimeLimit=30.0
+MaxParticleResize=0
+MaxParticleResizeWarn=0
+bCheckParticleRenderSize=True
+MaxParticleVertexMemory=131972
+NetClientTicksPerSecond=200
+MaxTrackedOcclusionIncrement=0.10
+TrackedOcclusionStepSize=0.10
+MipLevelFadingInRate=0.3
+MipLevelFadingOutRate=0.1
+StatColorMappings=(StatName="AverageFPS",ColorMap=((In=15.0,Out=(R=255)),(In=30,Out=(R=255,G=255)),(In=45.0,Out=(G=255))))
+StatColorMappings=(StatName="Frametime",ColorMap=((In=1.0,Out=(G=255)),(In=25.0,Out=(G=255)),(In=29.0,Out=(R=255,G=255)),(In=33.0,Out=(R=255))))
+StatColorMappings=(StatName="Streaming fudge factor",ColorMap=((In=0.0,Out=(G=255)),(In=1.0,Out=(G=255)),(In=2.5,Out=(R=255,G=255)),(In=5.0,Out=(R=255)),(In=10.0,Out=(R=255))))
+PhysXGpuHeapSize=64
+PhysXMeshCacheSize=8
+HACK_UseTickFrequency=FALSE
+bShouldGenerateSimpleLightmaps=TRUE
+bSmoothFrameRate=FALSE
+MinSmoothedFrameRate=22
+MaxSmoothedFrameRate=60
+DefaultSelectedMaterialColor=(R=0.04,G=0.02,B=0.24,A=1.0)
+bEnableOnScreenDebugMessages=true
+AllowScreenDoorFade=False
+AllowNvidiaStereo3d=True
+GbJPNSKU=false
+IgnoreSimulatedFuncWarnings=Tick
+bEnableColorClear=TRUE
+DefaultOnlineSubsystemName=
+DynamicCoverMeshComponentName=
+LoadingTextFontName=WarfareFonts.Fonts.WarfareFonts_Chrom20
+ApexDamageParamsName=Nv_ApexDamageMap.AliceDamageMap
+LanguageRegistryPath=Software\EA Games\Alice Madness Returns
+bSuppressMapWarnings=true
+
+[Engine.StreamingMovies]
+RenderPriorityPS3=1001
+SuspendGameIO=True
+
+[Engine.ISVHacks]
+bInitializeShadersOnDemand=False
+DisableATITextureFilterOptimizationChecks=True
+UseMinimalNVIDIADriverShaderOptimization=True
+PumpWindowMessagesWhenRenderThreadStalled=False
+
+[Engine.GameEngine]
+MaxDeltaTime=0
+
+[Engine.DemoRecDriver]
+AllowDownloads=True
+DemoSpectatorClass=Engine.PlayerController
+MaxClientRate=25000
+ConnectionTimeout=15.0
+InitialConnectTimeout=30.0
+AckTimeout=1.0
+KeepAliveTime=1.0
+SimLatency=0
+RelevantTimeout=5.0
+SpawnPrioritySeconds=1.0
+ServerTravelPause=4.0
+NetServerMaxTickRate=30
+LanServerMaxTickRate=30
+MaxRewindPoints=30
+RewindPointInterval=1.0
+NumRecentRewindPoints=7
+
+[Engine.PackagesToAlwaysCook]
+Package=AliceEntry
+Package=CHAR_ArcheTypes
+SeekfreePackage=CH_Alice_Hatter
+SeekfreePackage=CH_Alice_Water
+SeekfreePackage=CH_Alice_Oriental
+SeekfreePackage=CH_Alice_Queen
+SeekfreePackage=CH_Alice_Doll
+SeekfreePackage=CH_Alice_Caterpillar
+SeekfreePackage=CH_Alice_Cheshire
+SeekfreePackage=CH_Alice_Chess
+SeekfreePackage=CH_Alice_QFlesh
+SeekfreePackage=CH_Alice_WRabbit
+SeekfreePackage=CH_Alice_MadHatter
+
+[Engine.StartupPackages]
+bSerializeStartupPackagesFromMemory=TRUE
+bFullyCompressStartupPackages=FALSE
+Package=DefaultUISkin
+Package=EngineMaterials
+Package=EngineDebugMaterials
+Package=EngineSounds
+Package=EngineFonts
+Package=SoundClassesAndModes
+Package=KynapseDefaultDefinitions
+Package=PostProcesses
+Package=WarfareFonts
+Package=Nv_ApexDamageMap
+
+[Engine.PackagesToForceCookPerMap]
+
+[Core.System]
+MaxObjectsNotConsideredByGC=33476
+SizeOfPermanentObjectPool=0
+StaleCacheDays=30
+MaxStaleCacheSize=10
+MaxOverallCacheSize=30
+PackageSizeSoftLimit=500
+AsyncIOBandwidthLimit=0
+CachePath=..\..\AliceGame\Cache
+CacheExt=.uxx
+Paths=..\..\Engine\Content
+ScriptPaths=..\..\AliceGame\Script
+FRScriptPaths=..\..\AliceGame\ScriptFinalRelease
+CutdownPaths=..\..\AliceGame\CutdownPackages
+CutdownPaths=..\..\AliceGame\Script
+ScreenShotPath=..\..\AliceGame\ScreenShots
+LocalizationPaths=..\..\Engine\Localization
+Extensions=upk
+Extensions=u
+TextureFileCacheExtension=tfc
+Suppress=Dev
+Suppress=DevAudio
+Suppress=DevAudioVerbose
+Suppress=DevBind
+Suppress=DevBsp
+Suppress=DevCollision
+Suppress=DevCompile
+Suppress=DevComponents
+Suppress=DevCooking
+Suppress=DevDataStore
+Suppress=DevGarbage
+Suppress=DevKill
+Suppress=DevLoad
+Suppress=DevNetTraffic
+Suppress=DevPath
+Suppress=DevReplace
+Suppress=DevSave
+Suppress=DevSound
+Suppress=DevStats
+Suppress=DevTick
+Suppress=DevUI
+Suppress=DevUIStates
+Suppress=DevUIStyles
+Suppress=DevUIAnimation
+Suppress=DevUIFocus
+Suppress=DevHDDCaching
+Suppress=Init
+Suppress=Input
+Suppress=Inventory
+Suppress=Localization
+Suppress=LocalizationWarning
+Suppress=PlayerMove
+Suppress=DevSHA
+Suppress=DevAnim
+Suppress=DevDecals
+Suppress=RON_DEBUG
+Suppress=DevShaders
+Suppress=DevShadersDetailed
+Suppress=GameStats
+Suppress=DevLightmassSolver
+Suppress=DevFaceFX
+Suppress=DevCrossLevel
+Suppress=DevOnline
+Suppress=DevMovie
+Suppress=DevConfig
+Suppress=PlayerManagement
+Suppress=DevNet
+Suppress=DevCamera
+Suppress=DevAbsorbFuncs
+Suppress=DevAssetDataBase
+Suppress=DevLevelTools
+Suppress=ScriptWarning
+Suppress=DevSpawn
+Paths=..\..\AliceGame\Content
+Paths=..\..\AliceGame\__Trashcan
+LocalizationPaths=..\..\AliceGame\Localization
+SavePath=..\..\AliceGame\Save
+Extensions=umap
+SeekFreePCPaths=..\..\AliceGame\CookedPC
+SeekFreePCExtensions=xxx
+
+[Engine.Client]
+DisplayGamma=2.2
+MinDesiredFrameRate=35.000000
+InitialButtonRepeatDelay=0.2
+ButtonRepeatDelay=0.1
+
+[WinDrv.WindowsClient]
+AudioDeviceClass=XAudio2.XAudio2Device
+MinAllowableResolutionX=0
+MinAllowableResolutionY=0
+MaxAllowableResolutionX=0
+MaxAllowableResolutionY=0
+MinAllowableRefreshRate=0
+MaxAllowableRefreshRate=0
+ParanoidDeviceLostChecking=1
+AllowJoystickInput=1
+
+[XAudio2.XAudio2Device]
+MaxChannels=32
+CommonAudioPoolSize=0
+MinCompressedDurationGame=5
+MinCompressedDurationEditor=4
+LowPassFilterResonance=0.9
+
+[Engine.Player]
+ConfiguredInternetSpeed=10000
+ConfiguredLanSpeed=20000
+PP_DesaturationMultiplier=1.0
+PP_HighlightsMultiplier=1.0
+PP_MidTonesMultiplier=1.0
+PP_ShadowsMultiplier=1.0
+
+[IpDrv.TcpNetDriver]
+AllowDownloads=True
+ConnectionTimeout=30.0
+InitialConnectTimeout=200.0
+AckTimeout=1.0
+KeepAliveTime=0.2
+MaxClientRate=15000
+MaxInternetClientRate=10000
+RelevantTimeout=5.0
+SpawnPrioritySeconds=1.0
+ServerTravelPause=4.0
+NetServerMaxTickRate=30
+LanServerMaxTickRate=35
+DownloadManagers=IpDrv.HTTPDownload
+DownloadManagers=Engine.ChannelDownload
+NetConnectionClassName=IpDrv.TcpipConnection
+
+[IpServer.UdpServerQuery]
+GameName=ut
+
+[IpDrv.UdpBeacon]
+DoBeacon=True
+BeaconTime=0.50
+BeaconTimeout=5.0
+BeaconProduct=ut
+ServerBeaconPort=8777
+BeaconPort=9777
+
+[TextureStreaming]
+PoolSize=140
+HysteresisLimit=20
+DropMipLevelsLimit=16
+StopIncreasingLimit=12
+StopStreamingLimit=8
+MinEvictSize=10
+MinFudgeFactor=1
+FudgeFactorIncreaseRateOfChange=0.5
+FudgeFactorDecreaseRateOfChange=-0.4
+MinRequestedMipsToConsider=11
+MinTimeToGuaranteeMinMipCount=2
+MaxTimeToGuaranteeMinMipCount=12
+UseTextureFileCache=TRUE
+LoadMapTimeLimit=5.0
+LightmapStreamingFactor=0.04
+ShadowmapStreamingFactor=0.04
+MaxLightmapRadius=2000.0
+AllowStreamingLightmaps=True
+TextureFileCacheBulkDataAlignment=1
+
+[StreamByURL]
+PostLoadPause=6.0
+
+[UnrealEd.EditorEngine]
+LocalPlayerClassName=UnrealEd.EditorPlayer
+bSubtitlesEnabled=True
+GridEnabled=True
+SnapScaleEnabled=True
+ScaleGridSize=5
+SnapVertices=False
+SnapDistance=10.000000
+GridSize=(X=16.000000,Y=16.000000,Z=16.000000)
+RotGridEnabled=True
+RotGridSize=(Pitch=1024,Yaw=1024,Roll=1024)
+GameCommandLine=-log
+FOVAngle=90.000000
+GodMode=True
+AutoSaveDir=..\..\AliceGame\Autosaves
+InvertWidgetZAxis=True
+UseAxisIndicator=True
+MatineeCurveDetail=0.1
+Client=WinDrv.WindowsClient
+CurrentGridSz=4
+bUseMayaCameraControls=True
+bPrefabsLocked=True
+HeightMapExportClassName=TerrainHeightMapExporterTextT3D
+EditorOnlyContentPackages=EditorMeshes
+EditorOnlyContentPackages=EditorMaterials
+EditorOnlyContentPackages=EditorResources
+EditPackagesInPath=..\..\Development\Src
+EditPackages=Core
+EditPackages=Engine
+EditPackages=GameFramework
+EditPackages=UnrealEd
+EditPackages=IpDrv
+EditPackages=OnlineSubsystemPC
+EditPackages=OnlineSubsystemGameSpy
+EditPackages=OnlineSubsystemLive
+EditPackages=OnlineSubsystemSteamworks
+bBuildReachSpecs=FALSE
+EditPackages=Kynapse
+EditPackages=KynapseEditor
+EditPackages=GFxUI
+EditPackages=GFxUIEditor
+EditPackagesOutPath=..\..\AliceGame\Script
+FRScriptOutputPath=..\..\AliceGame\ScriptFinalRelease
+EditPackages=AliceGame
+InEditorGameURLOptions=
+
+[UnrealEd.UnrealEdEngine]
+AutoSaveIndex=0
+PackagesToBeFullyLoadedAtStartup=EditorMaterials
+PackagesToBeFullyLoadedAtStartup=EditorMeshes
+PackagesToBeFullyLoadedAtStartup=EditorResources
+PackagesToBeFullyLoadedAtStartup=EngineMaterials
+PackagesToBeFullyLoadedAtStartup=EngineFonts
+PackagesToBeFullyLoadedAtStartup=EngineResources
+PackagesToBeFullyLoadedAtStartup=DefaultUISkin
+PackagesToBeFullyLoadedAtStartup=Engine_MI_Shaders
+bSmoothFrameRate=FALSE
+MinSmoothedFrameRate=22.000000
+MaxSmoothedFrameRate=60.000000
+bBuildReachSpecs=FALSE
+
+[Engine.DataStoreClient]
+GlobalDataStoreClasses=Engine.UIDataStore_Strings
+GlobalDataStoreClasses=Engine.UIDataStore_Images
+GlobalDataStoreClasses=Engine.UIDataStore_GameResource
+GlobalDataStoreClasses=Engine.CurrentGameDataStore
+;;GlobalDataStoreClasses=Engine.UIDataStore_SessionSettings"	; unused
+GlobalDataStoreClasses=Engine.UIDataStore_Fonts
+GlobalDataStoreClasses=Engine.UIDataStore_Color
+GlobalDataStoreClasses=Engine.UIDataStore_Gamma
+GlobalDataStoreClasses=Engine.UIDataStore_Registry
+GlobalDataStoreClasses=Engine.UIDataStore_InputAlias
+;PlayerDataStoreClassNames=Engine.UIDataStore_InputAlias
+PlayerDataStoreClassNames=Engine.PlayerOwnerDataStore
+
+[Engine.UIDataStore_SessionSettings]
+SessionSettingsProviderClassNames=Engine.SessionSettingsProvider_GameInfo
+
+[DevOptions.Shaders]
+AutoReloadChangedShaders=True
+bAllowMultiThreadedShaderCompile=True
+NumUnusedShaderCompilingThreads=1
+ThreadedShaderCompileThreshold=1
+bDumpShaderPDBs=False
+bPromptToRetryFailedShaderCompiles=True
+
+[DevOptions.Debug]
+ShowSelectedLightmap=False
+
+[StatNotifyProviders]
+BinaryFileStatNotifyProvider=true
+XmlStatNotifyProvider=false
+CsvStatNotifyProvider=false
+StatsNotifyProvider_UDP=true
+PIXNamedCounterProvider=false
+
+[StatNotifyProviders.StatNotifyProvider_UDP]
+ListenPort=13000
+
+[RemoteControl]
+SuppressRemoteControlAtStartup=False
+
+[LogFiles]
+PurgeLogsDays=3
+
+[AnimationCompression]
+DefaultCompressionAlgorithm=AnimationCompressionAlgorithm_RemoveTrivialKeys
+TranslationCompressionFormat=0
+RotationCompressionFormat=1
+AlternativeCompressionThreshold=1.f
+ForceRecompression=False
+bOnlyCheckForMissingSkeletalMeshes=False
+
+[IpDrv.OnlineSubsystemCommonImpl]
+MaxLocalTalkers=1
+MaxRemoteTalkers=16
+bIsUsingSpeechRecognition=false
+
+[IpDrv.OnlineGameInterfaceImpl]
+LanAnnouncePort=14001
+LanQueryTimeout=5.0
+
+[OnlineSubsystemLive.OnlineSubsystemLive]
+LiveSystemLinkPort=14000
+LanAnnouncePort=14001
+VoiceNotificationDelta=0.2
+
+[Engine.StaticMeshCollectionActor]
+bCookOutStaticMeshActors=TRUE
+MaxStaticMeshComponents=100
+
+[Engine.StaticLightCollectionActor]
+bCookOutStaticLightActors=TRUE
+MaxLightComponents=100
+
+[LiveSock]
+bUseVDP=True
+bUseSecureConnections=true
+MaxDgramSockets=64
+MaxStreamSockets=16
+DefaultRecvBufsizeInK=256
+DefaultSendBufsizeInK=256
+
+[CustomStats]
+LD=Streaming fudge factor
+LD=FrameTime
+LD=Terrain Foliage Time
+LD=Foliage Render Time
+LD=Terrain Smooth Time
+LD=Terrain Render Time
+LD=Decal Render Time
+LD=Terrain Triangles
+LD=Foliage Instances
+LD=Decal Triangles
+LD=Decal Draw Calls
+LD=Static Mesh Tris
+LD=Skel Mesh Tris
+LD=Skel Verts CPU Skin
+LD=Skel Verts GPU Skin
+LD=30+ FPS
+LD=Total CPU rendering time
+LD=Total GPU rendering time
+LD=Occluded primitives
+LD=Projected shadows
+LD=Visible static mesh elements
+LD=Visible dynamic primitives
+LD=Texture Pool Size
+LD=Physical Memory Used
+LD=Virtual Memory Used
+LD=Audio Memory Used
+LD=Texture Memory Used
+LD=360 Texture Memory Used
+LD=Animation Memory
+LD=Vertex Lighting Memory
+LD=StaticMesh Vertex Memory
+LD=StaticMesh Index Memory
+LD=SkeletalMesh Vertex Memory
+LD=SkeletalMesh Index Memory
+LD=Decal Vertex Memory
+LD=Decal Index Memory
+LD=Decal Interaction Memory
+MEMLEAN=Virtual Memory Used
+MEMLEAN=Audio Memory Used
+MEMLEAN=Animation Memory
+MEMLEAN=FaceFX Cur Mem
+MEMLEAN=Vertex Lighting Memory
+MEMLEAN=StaticMesh Vertex Memory
+MEMLEAN=StaticMesh Index Memory
+MEMLEAN=SkeletalMesh Vertex Memory
+MEMLEAN=SkeletalMesh Index Memory
+MEMLEAN=Decal Vertex Memory
+MEMLEAN=Decal Index Memory
+MEMLEAN=Decal Interaction Memory
+MEMLEAN=VertexShader Memory
+MEMLEAN=PixelShader Memory
+GameThread=Async Loading Time
+GameThread=Audio Update Time
+GameThread=FrameTime
+GameThread=HUD Time
+GameThread=Input Time
+GameThread=Kismet Time
+GameThread=Move Actor Time
+GameThread=RHI Game Tick
+GameThread=RedrawViewports
+GameThread=Script time
+GameThread=Tick Time
+GameThread=Update Components Time
+GameThread=World Tick Time
+GameThread=Async Work Wait
+GameThread=PerFrameCapture
+GameThread=DynamicLightEnvComp Tick
+
+[MemorySplitClassesToTrack]
+Class=AnimSequence
+Class=AudioComponent
+Class=AudioDevice
+Class=BrushComponent
+Class=CylinderComponent
+Class=DecalComponent
+Class=DecalManager
+Class=DecalMaterial
+Class=Font
+Class=Level
+Class=Material
+Class=MaterialInstanceConstant
+Class=MaterialInstanceTimeVarying
+Class=Model
+Class=ModelComponent
+Class=MorphTarget
+Class=NavigationMeshBase
+Class=ParticleModule
+Class=ParticleSystemComponent
+Class=PathNode
+Class=ProcBuilding_SimpleLODActor
+Class=RB_BodyInstance
+Class=RB_BodySetup
+Class=ReachSpec
+Class=Sequence
+Class=SkeletalMesh
+Class=SkeletalMeshComponent
+Class=SoundCue
+Class=SoundNode
+Class=SoundNodeWave
+Class=StaticMesh
+Class=StaticMeshActor
+Class=StaticMeshCollectionActor
+Class=StaticMeshComponent
+Class=Terrain
+Class=TerrainComponent
+Class=Texture2D
+Class=UIRoot
+
+[MemLeakCheckExtraExecsToRun]
+Cmd=obj list class=StaticMesh -Alphasort -DetailedInfo
+Cmd=obj list class=StaticMeshActor -ALPHASORT -DetailedInfo
+Cmd=obj list class=StaticMeshCollectionActor -ALPHASORT -DetailedInfo
+Cmd=obj list class=TextureMovie -Alphasort -DetailedInfo
+Cmd=obj list class=Level -ALPHASORT -DetailedInfo
+Cmd=lightenv list volumes
+Cmd=lightenv list transition
+Cmd=ListThreads
+
+[ConfigCoalesceFilter]
+FilterOut=AliceEngine.ini
+FilterOut=AliceEditor.ini
+FilterOut=AliceInput.ini
+FilterOut=AliceLightmass.ini
+FilterOut=AliceGame.ini
+FilterOut=AliceUI.ini
+FilterOut=AliceCompat.ini
+FilterOut=AliceEditorKeyBindings.ini
+FilterOut=AliceEditorUserSettings.ini
+FilterOut=Descriptions.int
+FilterOut=Editor.int
+FilterOut=EditorTips.int
+FilterOut=UnrealEd.int
+FilterOut=WinDrv.int
+FilterOut=XWindow.int
+
+[TaskPerfTracking]
+bUseTaskPerfTracking=TRUE
+RemoteConnectionIP=<console-ip>
+ConnectionString=Provider=sqloledb;Data Source=DB-04;Initial Catalog=EngineTaskPerf;Trusted_Connection=Yes
+RemoteConnectionStringOverride=Data Source=DB-04;Initial Catalog=EngineTaskPerf;Integrated Security=True;Pooling=False;Asynchronous Processing=True;Network Library=dbmssocn
+
+[TaskPerfMemDatabase]
+bUseTaskPerfMemDatabase=TRUE
+RemoteConnectionIP=<console-ip>
+ConnectionString=Provider=sqloledb;Data Source=DEVDB-02;Initial Catalog=PerfMem;Trusted_Connection=Yes
+RemoteConnectionStringOverride=Data Source=DEVDB-02;Initial Catalog=PerfMem;Integrated Security=True;Pooling=True;Asynchronous Processing=True;Network Library=dbmssocn
+
+[MemoryPools]
+FLightPrimitiveInteractionInitialBlockSize=3000
+FModShadowPrimitiveInteractionInitialBlockSize=512
+FBestFitAllocatorFMemoryChunkInitialBlockSize=3900
+FMallocGcmFFreeEntryInitialBlockSize=540
+FPS3RHIVertexDeclarationInitialBlockSize=100
+FPS3RHISamplerStateInitialBlockSize=3560
+FPS3RHIVertexBufferInitialBlockSize=1040
+FPS3RHIIndexBufferInitialBlockSize=640
+FPrimitiveSceneInfoInitialBlockSize=1700
+FStaticMeshSceneProxyInitialBlockSize=1530
+FParticleSystemSceneProxyInitialBlockSize=300
+FOctreeNodeInitialBlockSize=6000
+
+[SystemSettings]
+StaticDecals=True
+DynamicDecals=True
+UnbatchedDecals=True
+DecalCullDistanceScale=1.000000
+DynamicLights=True
+DynamicShadows=True
+LightEnvironmentShadows=True
+CompositeDynamicLights=False
+SHSecondaryLighting=True
+DirectionalLightmaps=True
+MotionBlur=True
+MotionBlurPause=True
+DepthOfField=True
+AmbientOcclusion=True
+Bloom=True
+UseHighQualityBloom=True
+Distortion=True
+FilteredDistortion=True
+DropParticleDistortion=False
+SpeedTreeLeaves=True
+SpeedTreeFronds=True
+OnlyStreamInTextures=False
+LensFlares=True
+FogVolumes=True
+FloatingPointRenderTargets=True
+OneFrameThreadLag=True
+UseVsync=True
+UpscaleScreenPercentage=True
+Fullscreen=True
+AllowD3D10=False
+AllowRadialBlur=True
+SkeletalMeshLODBias=0
+ParticleLODBias=0
+DetailMode=2
+ShadowFilterQualityBias=2147483647
+MaxAnisotropy=16
+MaxMultisamples=4
+MinShadowResolution=32
+MinPreShadowResolution=8
+MaxShadowResolution=512
+MaxWholeSceneDominantShadowResolution=2048
+ShadowFadeResolution=128
+PreShadowFadeResolution=16
+ShadowFadeExponent=0.250000
+ResX=1920
+ResY=1080
+ScreenPercentage=100.000000
+SceneCaptureStreamingMultiplier=1.000000
+FoliageDrawRadiusMultiplier=1.000000
+ShadowTexelsPerPixel=2.000000
+PreShadowResolutionFactor=1.000000
+bEnableVSMShadows=False
+bEnableBranchingPCFShadows=False
+bAllowHardwareShadowFiltering=False
+bAllowBetterModulatedShadows=True
+bEnableForegroundShadowsOnWorld=True
+bEnableForegroundSelfShadowing=False
+bAllowWholeSceneDominantShadows=True
+ShadowFilterRadius=2.000000
+ShadowDepthBias=0.012000
+CSMSplitPenumbraScale=0.500000
+CSMSplitSoftTransitionDistanceScale=4.000000
+CSMSplitDepthBiasScale=0.700000
+UnbuiltWholeSceneDynamicShadowRadius=20000.000000
+UnbuiltNumWholeSceneDynamicShadowCascades=3
+WholeSceneShadowUnbuiltInteractionThreshold=20
+bAllowFracturedDamage=True
+NumFracturedPartsScale=1.000000
+FractureDirectSpawnChanceScale=1.000000
+FractureRadialSpawnChanceScale=1.000000
+FractureCullDistanceScale=1.000000
+bForceCPUAccessToGPUSkinVerts=false
+bDisableSkeletalInstanceWeights=false
+ApexLODResourceBudget=1000000020040877342720.000000
+ApexDestructionMaxChunkIslandCount=150
+ApexDestructionMaxChunkIslandCountHigh=500
+ApexDestructionMaxChunkSeparationLOD=1.000000
+TEXTUREGROUP_World=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_WorldNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_WorldSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Character=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_CharacterNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_CharacterSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Weapon=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_WeaponNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_WeaponSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Vehicle=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_VehicleNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_VehicleSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Cinematic=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Effects=(MinLODSize=128,MaxLODSize=512,LODBias=1,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_EffectsNotFiltered=(MinLODSize=1,MaxLODSize=4096,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Skybox=(MinLODSize=512,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_UI=(MinLODSize=512,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Lightmap=(MinLODSize=512,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_Shadowmap=(MinLODSize=512,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,NumStreamedMips=3,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_RenderTarget=(MinLODSize=1,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_MobileFlattened=(MinLODSize=8,MaxLODSize=256,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_ProcBuilding_Face=(MinLODSize=1,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_ProcBuilding_LightMap=(MinLODSize=1,MaxLODSize=256,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_WorldImportant=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_WorldImportantNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+TEXTUREGROUP_WorldImportantSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+DynamicTonemapping=True
+TEXTUREGROUP_ColorLookupTable=(MinLODSize=1,MaxLODSize=4096,LODBias=0,MinMagFilter=Aniso,MipFilter=Point,MipGenSettings=TMGS_SimpleAverage)
+
+[SystemSettingsEditor]
+bEnableForegroundSelfShadowing=False
+TEXTUREGROUP_ProcBuilding_Face=(MinLODSize=1,MaxLODSize=1024,LODBias=0,MinMagFilter=aniso,MipFilter=point)
+TEXTUREGROUP_ProcBuilding_LightMap=(MinLODSize=1,MaxLODSize=256,LODBias=0,MinMagFilter=aniso,MipFilter=point)
+ResX=1920
+ResY=1080
+TEXTUREGROUP_Character=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_CharacterNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_CharacterSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_Cinematic=(MinLODSize=256,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Effects=(MinLODSize=128,MaxLODSize=512,LODBias=1)
+TEXTUREGROUP_Lightmap=(MinLODSize=512,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Shadowmap=(MinLODSize=512,MaxLODSize=4096,LODBias=0,NumStreamedMips=3)
+TEXTUREGROUP_RenderTarget=(MinLODSize=1,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Skybox=(MinLODSize=512,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_UI=(MinLODSize=512,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Vehicle=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_VehicleNormalMap=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_VehicleSpecular=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_Weapon=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WeaponNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WeaponSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_World=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_MobileFlattened=(MinLODSize=128,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_WorldImportant=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_WorldImportantNormalMap=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_WorldImportantSpecular=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+
+[SystemSettingsSplitScreen2]
+bAllowWholeSceneDominantShadows=False
+
+[Engine.PhysicsLODVerticalDestructible]
+MaxDynamicChunkCount=1000
+DebrisLifetime=60.0
+
+[Engine.PhysicsLODVerticalEmitter]
+ParticlePercentage=100
+
+[Engine.OnlineSubsystem]
++NamedInterfaceDefs=(InterfaceName="RecentPlayersList",InterfaceClassName="Engine.OnlineRecentPlayersList")
+AsyncMinCompletionTime=0.0
+
+[Engine.OnlineRecentPlayersList]
+MaxRecentPlayers=100
+MaxRecentParties=5
+
+[VoIP]
+VolumeThreshold=0.2
+bHasVoiceEnabled=true
+
+[FullScreenMovie]
+bForceNoMovies=TRUE
+;StartupMovies=LoadingMovie.bik
+;LoopingStartupMovies=LoadingMovie.bik
+; Startup movies order: legal spiel=> EA logo => licensors(?) => Spicy logo => looping until title screen comes up
+StartupMovies=Intro_EA.bik
+StartupMovies=Intro_SH.bik
+StartupMovies=TechLogo_Short.bik
+;PCStartupMovies=Intro_Nvidia.bik
+LoopingStartupMovies=LoadingMovie.bik
+;+SkippableMovies=Intro_Nvidia.bik
+AlwaysLoadedMovies=LoadingMovie
+LoadMapMovies=LoadingMovie
+bShouldStopMovieAtEndOfLoadMap=True
+DelayCountAfterMapLoaded=60
+ForceFadingInDuration=0.0
+LoadingTextX=570.0
+LoadingTextY=120.0
+SkipEALogoTime=6.0
+
+[IPDrv.WebConnection]
+MaxValueLength=512
+MaxLineLength=4096
+
+[IPDrv.WebServer]
+ApplicationPaths[0]=/ServerAdmin
+ApplicationPaths[1]=/images
+;;Applications[0]=UWeb.HelloWeb
+;;ApplicationPaths[0]=/Hello
+ListenPort=80
+MaxConnections=18
+ExpirationSeconds=86400
+bEnabled=false
+
+[IPDrv.WebResponse]
+IncludePath=/Web
+CharSet=iso-8859-1
+
+[TextureTracking]
+#TextureName=T_GD_Traffic_Crosswalk_01
+
+[AnimNotify]
+Trail_MaxSampleRate=200.0
+
+[Engine.UIDataStore_OnlinePlayerData]
+PartyChatProviderClassName=Engine.UIDataProvider_OnlinePartyChatList
+
+[Engine.LocalPlayer]
+OverridePPRecoveryTime=1.0
+
+[MobileSupport]
+bShouldCachePVRTCTextures=False
+bShouldFlattenMaterials=False
+FlattenedTextureResolutionBias=1
+
+[Configuration]
+
+[Engine.FilesToNotCacheToHD]
+File=C1_111.BIK
+File=SOTD.BIK
+File=C1_116.BIK
+File=C3_315.BIK
+File=C1_1103.BIK
+File=C2_2102.BIK
+File=C4_BM.BIK
+File=C5_BM.BIK
+File=C2_223.BIK
+File=C3_312.BIK
+File=C4_412.BIK
+File=C3_3101.BIK
+File=C6_614.BIK
+File=C3_BM.BIK
+File=C4_482.BIK
+File=C2_2101.BIK
+File=C2_243.BIK
+File=C6_617.BIK
+File=C2_233.BIK
+File=C6_6111.BIK
+File=C1_BM.BIK
+File=C2_BM.BIK
+
+[Windows.StandardUser]
+MyDocumentsSubDirName=Alice Madness Returns
+MyDocumentsFSubDirName=Alice Retour au pays de la folie
+
+[DebugInfo]
+BuildTag=DefaultUser
+ShowKismetLog=FALSE
+ShowScreenLog=FALSE
+HideDynamicTonemapping=FALSE
+
+[AliceGame.AliceGameEngine]
+Alice1Path=..\..\..\Alice1\bin
+GIsSpecialPCEdition=TRUE
+
+[IniVersion]
+0=1796338233.000000
+1=1796486473.000000
+
+[AppCompat]
+MeasuredCPUScore=-1.000000
+CompatLevelComposite=0
+CompatLevelCPU=0
+CompatLevelGPU=1
+
+[WinDrv.Accessibility]
+StickyKeysHotkey=False
+ToggleKeysHotkey=False
+FilterKeysHotkey=False
+StickyKeysConfirmation=False
+ToggleKeysConfirmation=False
+FilterKeysConfirmation=False
+
+
+================================================================================
+ARCHIVO: ~/alice/build/alice-pc-working/Game/Alice2/AliceGame/Config/DefaultEngine.ini
+================================================================================
+[Configuration]
+BasedOn=..\Engine\Config\BaseEngine.ini
+
+[URL]
+Map=AliceEntry.umap
+LocalMap=AliceEntry.umap
+TransitionMap=AliceEntry.umap
+MapExt=umap
+EXEName=AliceGame.exe
+DebugEXEName=DEBUG-AliceGame.exe
+GameName=American McGee's Alice 2
+GameNameShort=Alice2
+
+[Engine.Engine]
+GameEngine=AliceGame.AliceGameEngine
+bEnableColorClear=TRUE
+DefaultPostProcessName=PostProcesses.PostProcess_Default
+bEnableColorClear=TRUE
+DefaultOnlineSubsystemName=
+DynamicCoverMeshComponentName=
+SubtitleFontName=WarfareFonts.Fonts.WarfareFonts_Chrom20
+LoadingTextFontName=WarfareFonts.Fonts.WarfareFonts_Chrom20
+bSmoothFrameRate=TRUE
+MinSmoothedFrameRate=22
+MaxSmoothedFrameRate=31
+; NVCHANGE_BEGIN: Jiayuan - Apex Destructible DamageMap Parameters
+ApexDamageParamsName=Nv_ApexDamageMap.AliceDamageMap
+; NVCHANGE_BEGIN: Jiayuan - Apex Destructible DamageMap Parameters
+LanguageRegistryPath=Software\EA Games\Alice Madness Returns
+bSuppressMapWarnings=true
+
+[Engine.FilesToNotCacheToHD]
+; Use ALL CAPS for filenames
+; Avoid cacheing all 30mb+ binks
++File=C1_111.BIK
++File=SOTD.BIK
++File=C1_116.BIK
++File=C3_315.BIK
++File=C1_1103.BIK
++File=C2_2102.BIK
++File=C4_BM.BIK
++File=C5_BM.BIK
++File=C2_223.BIK
++File=C3_312.BIK
++File=C4_412.BIK
++File=C3_3101.BIK
++File=C6_614.BIK
++File=C3_BM.BIK
++File=C4_482.BIK
++File=C3_BM.BIK
++File=C2_2101.BIK
++File=C2_243.BIK
++File=C6_617.BIK
++File=C2_233.BIK
++File=C6_6111.BIK
++File=C1_BM.BIK
++File=C2_BM.BIK
+
+[FullScreenMovie]
+bForceNoMovies=TRUE
+;+SkippableMovies=Intro_SH.bik
+;+SkippableMovies=TechLogo_Short.bik
+;+SkippableMovies=Intro_Nvidia.bik
++AlwaysLoadedMovies=LoadingMovie
++LoadMapMovies=LoadingMovie
++bShouldStopMovieAtEndOfLoadMap=True
++DelayCountAfterMapLoaded=60
++ForceFadingInDuration=0.0
++LoadingTextX=570.0
++LoadingTextY=120.0
++SkipEALogoTime=6.0
+
+[Engine.PackagesToAlwaysCook]
++Package=AliceEntry
++Package=CHAR_ArcheTypes
++SeekfreePackage=CH_Alice_Hatter
++SeekfreePackage=CH_Alice_Water
++SeekfreePackage=CH_Alice_Oriental
++SeekfreePackage=CH_Alice_Queen
++SeekfreePackage=CH_Alice_Doll
++SeekfreePackage=CH_Alice_Caterpillar
++SeekfreePackage=CH_Alice_Cheshire
++SeekfreePackage=CH_Alice_Chess
++SeekfreePackage=CH_Alice_QFlesh
++SeekfreePackage=CH_Alice_WRabbit
++SeekfreePackage=CH_Alice_MadHatter
+
+[Engine.StartupPackages]
++Package=PostProcesses
++Package=WarfareFonts
++Package=Nv_ApexDamageMap
+
+[Core.System]
+MaxObjectsNotConsideredByGC=33476
++Paths=..\..\%GAME%Game\Content
++Paths=..\..\%GAME%Game\__Trashcan
++LocalizationPaths=..\..\%GAME%Game\Localization
+SavePath=..\..\%GAME%Game\Save
++Extensions=umap
+SeekFreePCPaths=..\..\%GAME%Game\CookedPC
+SeekFreePCExtensions=xxx
+SizeOfPermanentObjectPool=0
+PackageSizeSoftLimit=500
+
+[UnrealEd.EditorEngine]
+EditPackagesOutPath=..\..\%GAME%Game\Script
+FRScriptOutputPath=..\..\%GAME%Game\ScriptFinalRelease
++EditPackages=%GAME%Game
+AutoSaveDir=..\..\%GAME%Game\Autosaves
+InEditorGameURLOptions=
+
+[UnrealEd.UnrealEdEngine]
+bSmoothFrameRate=TRUE
+MinSmoothedFrameRate=22.000000
+MaxSmoothedFrameRate=31.000000
+
+[SystemSettings]
+MaxMultisamples=1
+UseVsync=True
+ResX=1920
+ResY=1080
+MotionBlur=True
+TEXTUREGROUP_Character=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_CharacterNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_CharacterSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_Cinematic=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_Effects=(MinLODSize=128,MaxLODSize=512,LODBias=1)
+TEXTUREGROUP_Lightmap=(MinLODSize=512,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_Shadowmap=(MinLODSize=512,MaxLODSize=1024,LODBias=0,NumStreamedMips=3)
+TEXTUREGROUP_RenderTarget=(MinLODSize=1,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_Skybox=(MinLODSize=512,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_UI=(MinLODSize=512,MaxLODSize=1024,LODBias=0,MipGenSettings=TMGS_NoMipmaps)
+TEXTUREGROUP_Vehicle=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_VehicleNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_VehicleSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_Weapon=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WeaponNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WeaponSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_World=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_MobileFlattened=(MinLODSize=8,MaxLODSize=256,LODBias=0)
+TEXTUREGROUP_WorldImportant=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldImportantNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldImportantSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+DynamicTonemapping=True
+AmbientOcclusion=False
+
+[SystemSettingsEditor]
+ResX=1920
+ResY=1080
+TEXTUREGROUP_Character=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_CharacterNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_CharacterSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_Cinematic=(MinLODSize=256,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Effects=(MinLODSize=128,MaxLODSize=512,LODBias=1)
+TEXTUREGROUP_Lightmap=(MinLODSize=512,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Shadowmap=(MinLODSize=512,MaxLODSize=4096,LODBias=0,NumStreamedMips=3)
+TEXTUREGROUP_RenderTarget=(MinLODSize=1,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Skybox=(MinLODSize=512,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_UI=(MinLODSize=512,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_Vehicle=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_VehicleNormalMap=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_VehicleSpecular=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_Weapon=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WeaponNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WeaponSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_World=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldNormalMap=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_WorldSpecular=(MinLODSize=256,MaxLODSize=1024,LODBias=0)
+TEXTUREGROUP_MobileFlattened=(MinLODSize=128,MaxLODSize=4096,LODBias=0)
+TEXTUREGROUP_WorldImportant=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_WorldImportantNormalMap=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+TEXTUREGROUP_WorldImportantSpecular=(MinLODSize=256,MaxLODSize=2048,LODBias=0)
+
+[Windows.StandardUser]
+MyDocumentsSubDirName=Alice Madness Returns
+MyDocumentsFSubDirName=Alice Retour au pays de la folie
+
+[DebugInfo]
+BuildTag=DefaultUser
+ShowKismetLog=FALSE
+ShowScreenLog=FALSE
+HideDynamicTonemapping=FALSE
+
+[AliceGame.AliceGameEngine]
+Alice1Path=..\..\..\Alice1\bin
+GIsSpecialPCEdition=TRUE
+
+================================================================================
+ARCHIVO: ~/alice/build/alice-pc-working/Game/Alice2/AliceGame/Config/DefaultInput.ini
+================================================================================
+[Configuration]
+BasedOn=..\Engine\Config\BaseInput.ini
+
+[Engine.PlayerInput]
+.Bindings=(Name="XboxTypeS_Back",Command="CheshireCatAppear| TryToCancelMatinee | togglephysicsmode")
+.Bindings=(Name="XboxTypeS_LeftShoulder",Command="ChangeShrinkingMode | OnRelease UnShrinking | TiggerSprint true|OnRelease TiggerSprint false")
+.Bindings=(Name="XboxTypeS_RightTrigger", Command="OnRelease SwimAttack|RangeWeaponFirePress|OnRelease RangeWeaponFireRelease | DiscardWatch|Button RightTrigger")
+.Bindings=(Name="XboxTypeS_RightShoulder", Command="SwitchEmotion | TriggerDodge true | OnRelease TriggerDodge false | DiscardWatch | CycleFloatInputRB")
+.Bindings=(Name="XboxTypeS_X",Command="TurretCannonFire|OnRelease ShootPinball |ChargePinballCannon| SwimTurnBack180 | BoostRoll true|OnRelease BoostRoll false | PickUpActor | Pickup | DropCarried | use | push | EjectAliceFromCannon |FireGiantWeapon | VorpalBladeFirePress | OnRelease VorpalBladeFireRelease | QuitFPS  | StartContextAction | interactInLondonX | InteractBlockPiece")
+.Bindings=(Name="XboxTypeS_Y",Command="TurretMineFire|GiantStomp | HobbyHorseFirePress | OnRelease HobbyHorseFireRelease | QuitFPS | DiscardWatch")
++Bindings=(Name="XboxTypeS_DPad_Up",Command="TryToSwitchRangeWeapon true | Button cA")
++Bindings=(Name="XboxTypeS_DPad_Down",Command="TryToSwitchRangeWeapon false | Button dA")
++Bindings=(Name="XboxTypeS_DPad_Left",Command="TryToSwitchRangeWeapon true | DiscardWatch | Button bA")
++Bindings=(Name="XboxTypeS_DPad_Right",Command="TryToSwitchRangeWeapon false | DiscardWatch | Button eA")
++Bindings=(Name="XboxTypeS_RightThumbstick",Command="EnterFPSByRS | On bA Bugit  | On cA togglephysicsmode | On dA ToggleGhost | On eA StatUnitAndStatFPS | DiscardWatch")
++Bindings=(Name="XboxTypeS_LeftThumbstick",Command="OnRelease ToggleCloseFollowCamera | TriggerHysteria")
++Bindings=(Name="XboxTypeS_LeftTrigger",Command="TogglePOI true | OnRelease TogglePOI false | ChangeCameraMode true | OnRelease ChangeCameraMode false | QuitFPS | DiscardWatch")
+.Bindings=(Name="XboxTypeS_Start",Command="ShowJournalMenu")
+.Bindings=(Name="XboxTypeS_B",Command="StartClockBombContextAction|TurretMineFire|CloneButtonPressed | GiantStompOnButtonB | OnRelease CloneButtonReleased | OnRelease  ExitFromCannon true|DropCarried| OnEndUpgradeUI | HeadSwitchEject | MoveBlockPieceB")
+.Bindings=(Name="XboxTypeS_A",Command="TurretCannonFire|Jump|EjectAliceFromCannon|DropCarried|use|push|LaunchFromJumpPad | OnRelease JumpButtonReleased | QuitFPS |TriggerBlock true| OnRelease TriggerBlock false | ToggleSonar | MoveBlockPieceA | DiscardWatch | FireGiantWeapon | CycleFloatInputA")
++Bindings=(Name="Escape",Command="CloseEditorViewport | onrelease ShowMenu |ShowJournalMenu")
++Bindings=(Name="One",Command="SwitchToVorpalBlade | QuitFPS | DiscardWatch")
++Bindings=(Name="Two",Command="SwitchToEyeStaff | QuitFPS | DiscardWatch")
++Bindings=(Name="Three",Command="SwitchToHobbyHorse | QuitFPS | DiscardWatch")
++Bindings=(Name="Four",Command="SwitchToTeapotCannon | QuitFPS | DiscardWatch")
++Bindings=(Name="T",Command="EnterFPSByRS | OnRelease ToggleCloseFollowCamera ")
+.Bindings=(Name="Y",Command="")
++Bindings=(Name="U",Command="")
+.Bindings=(Name="L",Command="OpenSamepleMenu")
++Bindings=(Name="E",Command="TriggerBlock true | OnRelease TriggerBlock false")
++Bindings=(Name="C",Command="TogglePOI true | OnRelease TogglePOI false | CheshireCatAppear | StartContextAction | interactInLondonX | InteractBlockPiece | PickUpActor | Pickup | DropCarried | use | push | QuitFPS | TurretCannonFire |OnRelease ShootPinball |ChargePinballCannon| SwimTurnBack180 | BoostRoll true | OnRelease BoostRoll false | EjectAliceFromCannon | FireGiantWeapon ")
++Bindings=(Name="LeftMouseButton",Command="MeleeAttack | OnRelease QuitWeaponAttack | TurretCannonFire | DiscardWatch | StartContextAction | FireGiantWeapon | QuitFPS")
++Bindings=(Name="RightMouseButton",Command="RangeWeaponFirePress | OnRelease RangeWeaponFireRelease | TurretMineFire | OnRelease SwimAttack | DiscardWatch | Button RightTrigger | GiantStomp")
++Bindings=(Name="Q",Command="CloneButtonPressed | OnRelease CloneButtonReleased | StartClockBombContextAction")
++Bindings=(Name="LeftControl",Command="ChangeShrinkingMode | OnRelease UnShrinking")
++Bindings=(Name="MouseScrollUp",Command="SwitchToPG")
++Bindings=(Name="MouseScrollDown",Command="SwitchToTC")
+.Bindings=(Name="Tab",Command="SwitchToLeftLockTarget")
++Bindings=(Name="CapsLock",Command="ChangeCameraMode true | OnRelease ChangeCameraMode false | QuitFPS | DiscardWatch")
++Bindings=(Name="SpaceBar",Command="Jump | CycleFloatInputA | TryToCancelMatinee | DiscardWatch | OnRelease ShootPinball | ChargePinballCannon | MoveBlockPieceA")
++Bindings=(Name="Enter",Command="TriggerHysteria")
++Bindings=(Name="R",Command="SwitchMeleeWeapon")
++Bindings=(Name="LeftShift",Command="TriggerDodge true | OnRelease TriggerDodge false")
+
+
+
+[Engine.UIInputConfiguration]
++WidgetInputAliases=(WidgetClassName="Engine.UIScreenObject",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="Up"),(InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="Down"),(InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right"))),(InputAliasName="PrevControl",LinkedInputKeys=((InputKeyName="Tab",ModifierKeyFlags=28)))))))
++WidgetInputAliases=(WidgetClassName="Engine.ConsoleEntry",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIObject",WidgetStates=((StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="ShowContextMenu",LinkedInputKeys=((InputKeyName="RightMouseButton")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIButton",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="Enter"),(InputKeyName="SpaceBar"),(InputKeyName="XboxTypeS_Start"),(InputKeyName="XboxTypeS_A"))),(InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="Up"),(InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="Down"),(InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right"))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UICheckbox",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="Enter"),(InputKeyName="SpaceBar"),(InputKeyName="XboxTypeS_Start"),(InputKeyName="XboxTypeS_A"))),(InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="Up"),(InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="Down"),(InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right"))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIComboBox",WidgetStates=((StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton"))))),(StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="Right")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIList",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="MoveSelectionUp",LinkedInputKeys=((InputKeyName="Up"),(InputKeyName="Gamepad_RightStick_Up"),(InputKeyName="MouseScrollUp"))),(InputAliasName="MoveSelectionDown",LinkedInputKeys=((InputKeyName="Down"),(InputKeyName="Gamepad_RightStick_Down"),(InputKeyName="MouseScrollDown"))),(InputAliasName="MoveSelectionLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="Gamepad_RightStick_Left"))),(InputAliasName="MoveSelectionRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="Gamepad_RightStick_Right"))),(InputAliasName="SelectFirstElement",LinkedInputKeys=((InputKeyName="Home"))),(InputAliasName="SelectLastElement",LinkedInputKeys=((InputKeyName="End"))),(InputAliasName="PageUp",LinkedInputKeys=((InputKeyName="PageUp"),(InputKeyName="XboxTypeS_LeftShoulder"),(InputKeyName="MouseScrollUp",ModifierKeyFlags=42))),(InputAliasName="PageDown",LinkedInputKeys=((InputKeyName="PageDown"),(InputKeyName="XboxTypeS_RightShoulder"),(InputKeyName="MouseScrollDown",ModifierKeyFlags=42))),(InputAliasName="SelectAllItems",LinkedInputKeys=((InputKeyName="A",ModifierKeyFlags=42))),(InputAliasName="SubmitListSelection",LinkedInputKeys=((InputKeyName="SpaceBar"),(InputKeyName="Enter"),(InputKeyName="XboxTypeS_A"),(InputKeyName="XboxTypeS_Start"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right"))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton",ModifierKeyFlags=24))),(InputAliasName="ResizeColumn",LinkedInputKeys=((InputKeyName="MouseX",ModifierKeyFlags=0),(InputKeyName="MouseY",ModifierKeyFlags=0)))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIContextMenu",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="HideContextMenu",LinkedInputKeys=((InputKeyName="Escape")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIEditBox",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="SubmitText",LinkedInputKeys=((InputKeyName="Enter"),(InputKeyName="XboxTypeS_Start"),(InputKeyName="XboxTypeS_A"))),(InputAliasName="DeleteCharacter",LinkedInputKeys=((InputKeyName="Delete"))),(InputAliasName="MoveCursorLeft",LinkedInputKeys=((InputKeyName="Left",ModifierKeyFlags=0))),(InputAliasName="MoveCursorRight",LinkedInputKeys=((InputKeyName="Right",ModifierKeyFlags=0))),(InputAliasName="MoveCursorToLineStart",LinkedInputKeys=((InputKeyName="Home",ModifierKeyFlags=0))),(InputAliasName="MoveCursorToLineEnd",LinkedInputKeys=((InputKeyName="End",ModifierKeyFlags=0))),(InputAliasName="BackSpace",LinkedInputKeys=((InputKeyName="BackSpace"),(InputKeyName="XboxTypeS_X"))),(InputAliasName="Char",LinkedInputKeys=((InputKeyName="A"),(InputKeyName="B"),(InputKeyName="C"),(InputKeyName="D"),(InputKeyName="E"),(InputKeyName="F"),(InputKeyName="G"),(InputKeyName="H"),(InputKeyName="I"),(InputKeyName="J"),(InputKeyName="K"),(InputKeyName="L"),(InputKeyName="M"),(InputKeyName="N"),(InputKeyName="O"),(InputKeyName="P"),(InputKeyName="Q"),(InputKeyName="R"),(InputKeyName="S"),(InputKeyName="T"),(InputKeyName="U"),(InputKeyName="V"),(InputKeyName="W"),(InputKeyName="X"),(InputKeyName="Y"),(InputKeyName="Z"),(InputKeyName="Zero"),(InputKeyName="One"),(InputKeyName="Two"),(InputKeyName="Three"),(InputKeyName="Four"),(InputKeyName="Five"),(InputKeyName="Six"),(InputKeyName="Seven"),(InputKeyName="Eight"),(InputKeyName="Nine"),(InputKeyName="NumPadZero"),(InputKeyName="NumPadOne"),(InputKeyName="NumPadTwo"),(InputKeyName="NumPadThree"),(InputKeyName="NumPadFour"),(InputKeyName="NumPadFive"),(InputKeyName="NumPadSix"),(InputKeyName="NumPadSeven"),(InputKeyName="NumPadEight"),(InputKeyName="NumPadNine"),(InputKeyName="Multiply"),(InputKeyName="Add"),(InputKeyName="Subtract"),(InputKeyName="Decimal"),(InputKeyName="Divide"),(InputKeyName="Semicolon"),(InputKeyName="Equals"),(InputKeyName="Comma"),(InputKeyName="Underscore"),(InputKeyName="Period"),(InputKeyName="Slash"),(InputKeyName="Tilde"),(InputKeyName="LeftBracket"),(InputKeyName="Backslash"),(InputKeyName="RightBracket"),(InputKeyName="Quote"),(InputKeyName="Character"))),(InputAliasName="Consume",LinkedInputKeys=((InputKeyName="LeftShift"),(InputKeyName="RightShift"),(InputKeyName="LeftControl"),(InputKeyName="RightControl"),(InputKeyName="LeftAlt"),(InputKeyName="RightAlt"))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton"))))),(StateClassName="Engine.UIState_Pressed",StateInputAliases=((InputAliasName="MouseSelect",LinkedInputKeys=((InputKeyName="MouseX",ModifierKeyFlags=0)))))))
++WidgetInputAliases=(WidgetClassName="Engine.UILabelButton",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="Enter"),(InputKeyName="SpaceBar"),(InputKeyName="XboxTypeS_Start"),(InputKeyName="XboxTypeS_A"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="Up"),(InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="Down"),(InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right"))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UINumericEditBox",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="SubmitText",LinkedInputKeys=((InputKeyName="Enter"),(InputKeyName="XboxTypeS_Start"),(InputKeyName="XboxTypeS_A"))),(InputAliasName="DeleteCharacter",LinkedInputKeys=((InputKeyName="Delete"))),(InputAliasName="MoveCursorLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="Gamepad_RightStick_Left"))),(InputAliasName="MoveCursorRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="Gamepad_RightStick_Right"))),(InputAliasName="MoveCursorToLineStart",LinkedInputKeys=((InputKeyName="Home"))),(InputAliasName="MoveCursorToLineEnd",LinkedInputKeys=((InputKeyName="End"))),(InputAliasName="BackSpace",LinkedInputKeys=((InputKeyName="BackSpace"),(InputKeyName="XboxTypeS_X"))),(InputAliasName="Char",LinkedInputKeys=((InputKeyName="A"),(InputKeyName="B"),(InputKeyName="C"),(InputKeyName="D"),(InputKeyName="E"),(InputKeyName="F"),(InputKeyName="G"),(InputKeyName="H"),(InputKeyName="I"),(InputKeyName="J"),(InputKeyName="K"),(InputKeyName="L"),(InputKeyName="M"),(InputKeyName="N"),(InputKeyName="O"),(InputKeyName="P"),(InputKeyName="Q"),(InputKeyName="R"),(InputKeyName="S"),(InputKeyName="T"),(InputKeyName="U"),(InputKeyName="V"),(InputKeyName="W"),(InputKeyName="X"),(InputKeyName="Y"),(InputKeyName="Z"),(InputKeyName="Zero"),(InputKeyName="One"),(InputKeyName="Two"),(InputKeyName="Three"),(InputKeyName="Four"),(InputKeyName="Five"),(InputKeyName="Six"),(InputKeyName="Seven"),(InputKeyName="Eight"),(InputKeyName="Nine"),(InputKeyName="NumPadZero"),(InputKeyName="NumPadOne"),(InputKeyName="NumPadTwo"),(InputKeyName="NumPadThree"),(InputKeyName="NumPadFour"),(InputKeyName="NumPadFive"),(InputKeyName="NumPadSix"),(InputKeyName="NumPadSeven"),(InputKeyName="NumPadEight"),(InputKeyName="NumPadNine"),(InputKeyName="Multiply"),(InputKeyName="Decimal"),(InputKeyName="Divide"),(InputKeyName="Semicolon"),(InputKeyName="Equals"),(InputKeyName="Comma"),(InputKeyName="Underscore"),(InputKeyName="Period"),(InputKeyName="Slash"),(InputKeyName="Tilde"),(InputKeyName="LeftBracket"),(InputKeyName="Backslash"),(InputKeyName="RightBracket"),(InputKeyName="Quote"),(InputKeyName="Character"))),(InputAliasName="Consume",LinkedInputKeys=((InputKeyName="LeftShift"),(InputKeyName="RightShift"),(InputKeyName="LeftControl"),(InputKeyName="RightControl"),(InputKeyName="LeftAlt"),(InputKeyName="RightAlt"))),(InputAliasName="IncrementNumericValue",LinkedInputKeys=((InputKeyName="Gamepad_RightStick_Up"),(InputKeyName="Add"))),(InputAliasName="DecrementNumericValue",LinkedInputKeys=((InputKeyName="Gamepad_RightStick_Down"),(InputKeyName="Subtract"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="Down"),(InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="Up"),(InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIOptionListBase",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="MoveSelectionLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="MoveSelectionRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right"))),(InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="SpaceBar",ModifierKeyFlags=0),(InputKeyName="Enter",ModifierKeyFlags=0))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton",ModifierKeyFlags=0)))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIPanel",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIScene",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="CloseScene",LinkedInputKeys=((InputKeyName="Escape"),(InputKeyName="XboxTypeS_B"))))),(StateClassName="Engine.UIState_Enabled",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton",ModifierKeyFlags=0),(InputKeyName="RightMouseButton",ModifierKeyFlags=0),(InputKeyName="MiddleMouseButton",ModifierKeyFlags=0)))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIScrollbar",WidgetStates=((StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIScrollbarButton",WidgetStates=((StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIScrollbarMarkerButton",WidgetStates=((StateClassName="Engine.UIState_Pressed",StateInputAliases=((InputAliasName="DragSlider",LinkedInputKeys=((InputKeyName="MouseX"),(InputKeyName="MouseY")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIScrollFrame",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="ScrollUp",LinkedInputKeys=((InputKeyName="MouseScrollUp"),(InputKeyName="Up"))),(InputAliasName="ScrollDown",LinkedInputKeys=((InputKeyName="MouseScrollDown"),(InputKeyName="Down"))),(InputAliasName="ScrollTop",LinkedInputKeys=((InputKeyName="Home"))),(InputAliasName="ScrollBottom",LinkedInputKeys=((InputKeyName="End"))),(InputAliasName="PageUp",LinkedInputKeys=((InputKeyName="PageUp"),(InputKeyName="MouseScrollUp",ModifierKeyFlags=42))),(InputAliasName="PageDown",LinkedInputKeys=((InputKeyName="MouseScrollDown",ModifierKeyFlags=42),(InputKeyName="PageDown")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UISlider",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab"))),(InputAliasName="NavFocusUp",LinkedInputKeys=((InputKeyName="Up"),(InputKeyName="XboxTypeS_DPad_Up"),(InputKeyName="Gamepad_LeftStick_Up"))),(InputAliasName="NavFocusDown",LinkedInputKeys=((InputKeyName="Down"),(InputKeyName="XboxTypeS_DPad_Down"),(InputKeyName="Gamepad_LeftStick_Down"))),(InputAliasName="NavFocusLeft",LinkedInputKeys=((InputKeyName="Left"),(InputKeyName="XboxTypeS_DPad_Left"),(InputKeyName="Gamepad_LeftStick_Left"))),(InputAliasName="NavFocusRight",LinkedInputKeys=((InputKeyName="Right"),(InputKeyName="XboxTypeS_DPad_Right"),(InputKeyName="Gamepad_LeftStick_Right"))),(InputAliasName="DecrementSliderValue",LinkedInputKeys=((InputKeyName="Subtract"),(InputKeyName="Gamepad_RightStick_Left"))),(InputAliasName="IncrementSliderValue",LinkedInputKeys=((InputKeyName="Add"),(InputKeyName="Gamepad_RightStick_Right"))),(InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="XboxTypeS_RightThumbstick"))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton"))),(InputAliasName="DragSlider"))),(StateClassName="Engine.UIState_Pressed",StateInputAliases=((InputAliasName="DragSlider",LinkedInputKeys=((InputKeyName="MouseX"),(InputKeyName="MouseY")))))))
++WidgetInputAliases=(WidgetClassName="Engine.UITabButton",WidgetStates=((StateClassName="Engine.UIState_TargetedTab",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="Enter",ModifierKeyFlags=0),(InputKeyName="SpaceBar",ModifierKeyFlags=0),(InputKeyName="XboxTypeS_Start",ModifierKeyFlags=0),(InputKeyName="XboxTypeS_A",ModifierKeyFlags=0)))))))
++WidgetInputAliases=(WidgetClassName="Engine.UITabControl",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextPage",LinkedInputKeys=((InputKeyName="Tab",ModifierKeyFlags=42))),(InputAliasName="PreviousPage",LinkedInputKeys=((InputKeyName="Tab",ModifierKeyFlags=14)))))))
++WidgetInputAliases=(WidgetClassName="Engine.UIToggleButton",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="XboxTypeS_A"),(InputKeyName="Enter"))))),(StateClassName="Engine.UIState_Active",StateInputAliases=((InputAliasName="Clicked",LinkedInputKeys=((InputKeyName="LeftMouseButton")))))))
++WidgetInputAliases=(WidgetClassName="Engine.ScriptConsoleEntry",WidgetStates=((StateClassName="Engine.UIState_Focused",StateInputAliases=((InputAliasName="NextControl",LinkedInputKeys=((InputKeyName="Tab")))))))
+
+[GFxUI.KeyMap]
+FullKeyboard=1
+
+XboxTypeS_LeftShoulder=q
+XboxTypeS_RightShoulder=e
+XboxTypeS_DPad_Up = Up
+XboxTypeS_DPad_Down = Down
+XboxTypeS_DPad_Left = Left
+XboxTypeS_DPad_Right = Right
+XboxTypeS_DPad_Up = w
+XboxTypeS_DPad_Down = s
+XboxTypeS_DPad_Left = a
+XboxTypeS_DPad_Right = d
+
+Gamepad_RightStick_Up=t
+Gamepad_RightStick_Down=g
+Gamepad_RightStick_Left=f
+Gamepad_RightStick_Right=h
+
+Gamepad_LeftStick_Up=UP 
+Gamepad_LeftStick_Down=Down 
+Gamepad_LeftStick_Left=Left 
+Gamepad_LeftStick_Right=Right
+
+XboxTypeS_A = Enter
+XboxTypeS_B = Escape
+XboxTypeS_Start = BackSpace
+XboxTypeS_Back = Home
+XboxTypeS_LeftTrigger = k
+XboxTypeS_RightTrigger = l
+XboxTypeS_Y = i
+XboxTypeS_X = j
+
+[Engine.KeyCommands]
+Key_MoveForward					= MoveForward
+Key_MoveBackward				= MoveBackward
+Key_MoveRight					= StrafeLeft
+Key_MoveLeft					= StrafeRight
+Key_AimingMode					= EnterFPSByRS
+Key_Shrink						= ChangeShrinkingMode | OnRelease UnShrinking
+Key_LockOn						= ChangeCameraMode true | OnRelease ChangeCameraMode false | QuitFPS
+Key_SwitchLockedTargetLeft		= SwitchToLeftLockTarget
+Key_Dodge						= TriggerDodge true | OnRelease TriggerDodge false
+Key_Clockbomb					= CloneButtonPressed | OnRelease CloneButtonReleased | StartClockBombContextAction
+Key_Jump						= Jump | CycleFloatInputA
+Key_MeleeAttack					= MeleeAttack | OnRelease QuitWeaponAttack
+Key_RangeAttack					= RangeWeaponFirePress | OnRelease RangeWeaponFireRelease
+Key_ToggleMelee					= SwitchMeleeWeapon
+Key_SwitchPepperGrinder			= SwitchToPG
+Key_SwitchTeapot				= SwitchToTC
+Key_Block						= TriggerBlock
+Key_CallCat						= TogglePOI true | OnRelease TogglePOI false | CheshireCatAppear | StartContextAction | interactInLondonX | InteractBlockPiece | PickUpActor | Pickup | DropCarried | use | push | QuitFPS
+Key_Menu						= ShowJournalMenu
+Key_SwitchLockedTargetRight		= SwitchToRightLockTarget
+Key_PCAttackType				= SwitchPCAttackType
+Key_LockOn1						= ChangeCameraMode true | OnRelease ChangeCameraMode false
+Key_ChangeWeaponGroup			= SwitchWeaponGroup
+Key_VorpalBladeAttack			= VorpalBladeFirePress | OnRelease VorpalBladeFirePress
+Key_PepperGrinderAttack			= EyeStaffFirePress | OnRelease EyeStaffFireRelease
+Key_HobbyHorseAttack			= HobbyHorseFirePress | OnRelease HobbyHorseFireRelease
+Key_ArmTeapotCannonAttack		= TeapotCannonFirePress | OnRelease TeapotCannonFirePress
+Key_LockOn2						= ChangeCameraMode true | OnRelease ChangeCameraMode false
+Key_Attack						= WeaponAttack|OnRelease QuitWeaponAttack
+Key_ArmVorpalBlade				= SwitchToVorpalBlade
+Key_ArmPepperGrinder			= SwitchToEyeStaff
+Key_ArmHobbyHorse				= SwitchToHobbyHorse
+Key_ArmTeapotCannon				= SwitchToTeapotCannon
+

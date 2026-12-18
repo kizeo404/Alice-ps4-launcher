@@ -1,0 +1,100 @@
+REPOSITORIOS Y RECURSOS
+=======================
+
+Repositorios locales
+--------------------
+~/alice/repos/JkFlow
+    Runtime base usado por el port. Contiene Wine adaptado, PRX, launcher y
+    herramientas de build. La version investigada fue JkFlow 1.00 / package-view-292.
+
+~/alice/repos/Jk4Speed
+    Fork con mejoras y framegen. De aqui viene el d3d9.dll con BLUR_FG260 y
+    tambien el dxvknative.prx enc17 hash 86e62a08...
+
+~/alice/repos/JkPro
+    Proyecto de Salru13: PES 2013 a 60 fps en PS4 usando JkFlow 1.00 y DXVK
+    nativo. Fuente del cliente d3d9.dll 08cab072... y de las variables
+    DXVK_PS4_NATIVE_*.
+
+~/alice/repos/MadnessPatch
+    Mod de Wemino para Alice PC. Proporciona dinput8.dll. Codigo relevante:
+    src/Config.hpp, src/Input/SDLControllerInput.cpp, include/Controller.hpp,
+    src/Engine/ScriptPatches.cpp, src/Input/InputBinding.cpp.
+
+~/alice/repos/WinePS4
+    Runtime alternativo evaluado. No adoptado por el escritorio.
+
+~/alice/repos/ps4-kit
+    Base comun de varios ports de PS4. Se consulto para entender PRX y build.
+
+~/alice/repos/upstream
+    Copias upstream de proyectos relacionados, usadas como referencia.
+
+Runtimes extraidos
+------------------
+runtime/JkFlow-1.00-gp4
+    Runtime JkFlow limpio.
+runtime/Jk4Speed-1.11-gp4
+    Runtime Jk4Speed, incluye d3d9.dll con framegen y dxvknative enc17.
+out/wineps4-extracted
+    Extraccion de WinePS4 v01.16.
+out/jkpro-extracted
+    Extraccion de JkPro 1.03, con jkpro-files/d3d9.dll.
+
+Herramientas
+------------
+PkgTool.Core:
+    Contruye y valida PKG. Ruta desde scripts/env.sh.
+pkgextract (Rust):
+    Extrae PKG de PS4. Instalado via cargo.
+Python PIL:
+    Genera assets UI (fondos, fuentes, sword, cross).
+7z / sha256sum / xxd / diff / strings / objdump:
+    Inspeccion de binarios y assets.
+curl:
+    Descarga de releases.
+
+Recursos externos consultados
+-----------------------------
+- https://github.com/Salru13/JkPro
+  README y make_pkg_jkpro.sh. Clave para 60 reales.
+- https://raw.githubusercontent.com/Salru13/JkPro/main/launcher/jkflow/make_pkg_jkpro.sh
+  Piezas exactas del build nativo.
+- https://github.com/Wemino/MadnessPatch
+  README y codigo de controller.
+- https://github.com/libsdl-org/SDL
+  SDL3 hints y campos type: en gamecontrollerdb.
+- https://wiki.libsdl.org/SDL3/SDL_HINT_GAMECONTROLLERTYPE
+  Formato VID/PID=type.
+- https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/master/gamecontrollerdb.txt
+  Mapeos base para Xbox 360 y PlayStation.
+- https://raw.githubusercontent.com/iHaiDeeZ/WinePS4/main/README.md
+  Documentacion del runtime alternativo.
+- https://raw.githubusercontent.com/iHaiDeeZ/WinePS4/main/NOTES.md
+  Notas tecnicas de WinePS4.
+- https://github.com/maxton/LibOrbisPkg y herramientas PKG relacionadas.
+
+Datos hardcoded importantes
+---------------------------
+Content ID:
+    IV0000-ALIC00001_00-ALIC000010000000
+Title ID:
+    ALIC00001
+Exe supported SHA256:
+    45431c081a0dc6d21514a1c927cbfb9b6c25f1d3b907edcff74f9230435b
+Native client SHA256:
+    08cab072514f9e481a56a16454f4d9aa675f2da793bfb190cf18830712281d7a
+enc17 server SHA256:
+    86e62a08a2a88ee67faa20313fdf544bbdce5133cd67d86a8a496ab1322fbcf7
+Clean AESylum exe SHA256 empieza:
+    8fcf298127ab5065...
+
+No mezclar versiones
+--------------------
+- d3d9.dll de Jk4Speed -> framegen y 30 reales.
+- d3d9.dll JkPro -> 60 reales, sin framegen.
+- dxvknative.prx b2c117c8 -> servidor JkFlow viejo.
+- dxvknative.prx 86e62a08 -> servidor enc17 usado por JkPro.
+
+Si se mezcla cliente JkPro con servidor viejo o al reves, el camino nativo no
+se activa o aparecen errores de modulo.
